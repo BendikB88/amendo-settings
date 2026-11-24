@@ -329,6 +329,7 @@ add_action('amendo_admin_paneler', function() {
         </div>
 
         <div class="amendo-underpanel active" data-under-panel="bedrifter">
+        <?php amendo_b2b_helse_kort(); // 1.4.48 ?>
 
         <div class="amendo-card" id="b2b-soknader">
             <h2>Søknader (<?php echo count($soknader); ?>)</h2>
@@ -447,3 +448,4 @@ require_once __DIR__ . '/b2b-tellix-bedrifter.php';
 require_once __DIR__ . '/b2b-kundegrupper.php';
 require_once __DIR__ . '/b2b-orgnr-ordre.php';
 require_once __DIR__ . '/b2b-faktura-kasse.php'; // 1.4.43, bare uten Frontend-URL
+require_once __DIR__ . '/b2b-helsesjekk.php';    // 1.4.48

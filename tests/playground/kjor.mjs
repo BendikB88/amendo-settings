@@ -29,7 +29,7 @@ mkdirSync(LOGG, { recursive: true });
 // Raskeste og mest grunnleggende først; hovedsuitens deler før de nyere.
 const REKKEFOLGE = [
   'frakt-beregning', 'frakt-validering', 'frakt-holio', 'kupong', 'rate-limit', 'sporing-og-secret', 'admin',
-  'admin-js', 'revalidering', 'bilder-og-sider', 'forside', 'kategorirad', 'cargonizer', 'betaling', 'kortbetaling', 'belopssikring', 'moduler', 'tellix', 'tellix-kunder', 'henting', 'henting-stengt', 'henting-ukedagsregler', 'lagring', 'kategorivelger', 'kundegrupper', 'helsebygget', 'leveringsregler', 'mal', 'wolt-gavekort', 'instagram', 'faktura', 'flytting', 'soknad', 'bedriftskunder', 'passordlenker', 'velkomst-woo', 'faktura-kasse', 'orgnr-kasse', 'wolt-status', 'bedriftspakker', 'bp-oppfolging', 'bp-egen', 'meta-oppslag', 'sesong-kontakt', 'tilvalg',
+  'admin-js', 'revalidering', 'bilder-og-sider', 'forside', 'kategorirad', 'cargonizer', 'betaling', 'kortbetaling', 'belopssikring', 'moduler', 'tellix', 'tellix-kunder', 'henting', 'henting-stengt', 'henting-ukedagsregler', 'lagring', 'kategorivelger', 'kundegrupper', 'helsebygget', 'leveringsregler', 'mal', 'wolt-gavekort', 'instagram', 'faktura', 'flytting', 'soknad', 'bedriftskunder', 'passordlenker', 'helsesjekk', 'velkomst-woo', 'faktura-kasse', 'orgnr-kasse', 'wolt-status', 'bedriftspakker', 'bp-oppfolging', 'bp-egen', 'meta-oppslag', 'sesong-kontakt', 'innhold', 'meny-kategorier', 'tilvalg',
 ];
 const finnes = readdirSync(join(HER, 'suiter')).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4));
 const ukjente = finnes.filter(s => !REKKEFOLGE.includes(s));
@@ -61,7 +61,9 @@ async function startServer(suite) {
   for (let i = 0; i < 30 && !(await portLedig()); i++) await vent(1000);
   if (!(await portLedig())) throw new Error(`port ${PORT} er opptatt`);
   const logg = createWriteStream(join(LOGG, `${suite}.server.txt`));
-  const server = spawn(process.execPath, [cliBin, 'server', `--port=${PORT}`,
+  // PG_WORKERS=2 når maskinen har lite ledig minne (Playground bruker seks som standard).
+  const arbeidere = /^\d+$/.test(process.env.PG_WORKERS || '') ? [`--workers=${process.env.PG_WORKERS}`] : [];
+  const server = spawn(process.execPath, [cliBin, 'server', `--port=${PORT}`, ...arbeidere,
     '--mount-dir', REPO, '/wordpress/wp-content/plugins/amendo-settings',
     '--mount-dir', join(HER, 'mu'), '/wordpress/wp-content/mu-plugins',
     ...eksterne.flatMap(d => ['--mount-dir', join(EKSTERNE, d), `/wordpress/wp-content/plugins/${d}`]),

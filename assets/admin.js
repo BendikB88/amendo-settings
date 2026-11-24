@@ -363,11 +363,13 @@ $(document).on('click', '.slett-antall-regel', function() {
 
     function oppdaterRepeterIndekser($rep) {
         var felt = $rep.data('repeter');
-        var mønster = new RegExp('^forside\\[' + felt + '\\]\\[\\d+\\]');
+        // 1.4.48: «Om oss» bruker samme repeater med roten om_oss.
+        var rot = $rep.data('repeter-rot') || 'forside';
+        var mønster = new RegExp('^' + rot + '\\[' + felt + '\\]\\[\\d+\\]');
         $rep.find('.amendo-repeter-liste > .amendo-repeter-rad').each(function(i) {
             $(this).find('input, textarea, select').each(function() {
                 var name = $(this).attr('name');
-                if (name) $(this).attr('name', name.replace(mønster, 'forside[' + felt + '][' + i + ']'));
+                if (name) $(this).attr('name', name.replace(mønster, rot + '[' + felt + '][' + i + ']'));
             });
         });
     }
@@ -458,6 +460,8 @@ $(document).on('click', '.slett-antall-regel', function() {
         var $rad = $(mal.split('__i__').join(String(sesongNr++)));
         $('#sesong-liste').append($rad);
         kategoriVelgere($rad);
+        // 1.4.48: produktvelgeren (WooCommerce sitt søk) på den nye raden.
+        $(document.body).trigger('wc-enhanced-select-init');
     });
     $(document).on('click', '.sesong-slett', function() {
         if (confirm('Slette seksjonen? Den forsvinner fra forsiden når du lagrer.')) $(this).closest('.sesong-rad').remove();
@@ -466,6 +470,55 @@ $(document).on('click', '.slett-antall-regel', function() {
         var $rad = $(this).closest('.sesong-rad'), kilde = $(this).val();
         $rad.find('.sesong-bare-kategori').prop('hidden', kilde !== 'kategori');
         $rad.find('.sesong-bare-etikett').prop('hidden', kilde !== 'etikett');
+        $rad.find('.sesong-bare-produkter').prop('hidden', kilde !== 'produkter');
+    });
+    // ── 1.4.48: «Hent tekst fra WP-siden Om oss» (includes/om-oss.php) ──
+    // type="button", ikke submit: da kan Enter i hovedskjemaet aldri treffe
+    // den. Klikket sender det egne skjemaet.
+    $('#om-oss-hent').on('click', function() {
+        var skjema = document.getElementById('amendo-om-oss-hent');
+        if (skjema) skjema.submit();
+    });
+
+    // ── 1.4.49: kategoriene i menyen (includes/katalog.php) ──
+    // Velgeren har ikke noe navn (sendes ikke); raden får et skjult felt
+    // meny_kategorier[ider][] med term-ID-en. Rekkefølgen i skjemaet er
+    // rekkefølgen som lagres, så flytting trenger ingen nummerering.
+    function menyKategorierTom() {
+        $('.meny-kategorier-tom').prop('hidden', $('.meny-kategorier-liste > .meny-kategori-rad').length > 0);
+    }
+    $('#meny-kategori-legg-til').on('click', function() {
+        var $v = $('#meny-kategori-velg'), id = String($v.val() || '');
+        if (!/^\d+$/.test(id)) return;
+        // Samme kategori to ganger gir ingenting nytt.
+        var finnes = $('.meny-kategorier-liste > .meny-kategori-rad').filter(function() { return String($(this).data('kategori')) === id; }).length;
+        if (!finnes) {
+            var mal = $('#meny-kategori-mal').html();
+            if (!mal) return;
+            var $rad = $(mal.split('__id__').join(id));
+            // String.prototype.trim: $.trim finnes ikke i nyere jQuery.
+            $rad.find('.meny-kategori-navn').text(String($v.find('option:selected').text()).trim().replace(/\s*\(\d+\)$/, ''));
+            $('.meny-kategorier-liste').append($rad);
+        }
+        $v.val('');
+        menyKategorierTom();
+    });
+    $(document).on('click', '.meny-kategori-opp, .meny-kategori-ned', function() {
+        var $rad = $(this).closest('.meny-kategori-rad');
+        if ($(this).hasClass('meny-kategori-opp')) $rad.prev('.meny-kategori-rad').before($rad);
+        else $rad.next('.meny-kategori-rad').after($rad);
+    });
+    $(document).on('click', '.meny-kategori-fjern', function() {
+        $(this).closest('.meny-kategori-rad').remove();
+        menyKategorierTom();
+    });
+    if ($.fn.sortable) {
+        $('.meny-kategorier-liste').sortable({ handle: '.meny-drag', axis: 'y' });
+    }
+
+    // 1.4.48: bestselgere — produktvelgeren bare når produktene velges selv.
+    $(document).on('change', '.bestselgere-kilde', function() {
+        $('.bestselgere-bare-manuell').prop('hidden', $(this).val() !== 'manuell');
     });
     $(document).on('input', '.sesong-rad input[name$="[overskrift]"]', function() {
         $(this).closest('.sesong-rad').find('.sesong-tittel').text($(this).val() || 'Ny seksjon');

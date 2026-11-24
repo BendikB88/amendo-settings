@@ -64,7 +64,7 @@ s = await settings();
 const aktive = s.sesongseksjoner || [];
 sjekk('bare de som gjelder i dag, sortert (kommer, utløpt, feil rekkefølge og slettet kategori er ute)', aktive.map(x => x.overskrift).join() === 'Påske,Julekaker,Akkurat i dag,Ugyldig dato', aktive.map(x => x.overskrift));
 sjekk('seksjonen: id, overskrift, tekst, kilde, kategori { id, slug, navn }, etikett null, antall, sortering, datoene', JSON.stringify(aktive.find(x => x.id === 'sesong-1')) === JSON.stringify({
-  id: 'sesong-1', overskrift: 'Julekaker', tekst: 'Bakt med smør', kilde: 'kategori', kategori: { id: T.jul, slug: 'jul-1434', navn: 'Jul 1434' }, etikett: null, antall: 24, sortering: 20, vis_fra: dag(I, -1), vis_til: dag(I, 1),
+  id: 'sesong-1', overskrift: 'Julekaker', tekst: 'Bakt med smør', kilde: 'kategori', kategori: { id: T.jul, slug: 'jul-1434', navn: 'Jul 1434' }, etikett: null, antall: 24, sortering: 20, vis_fra: dag(I, -1), vis_til: dag(I, 1), produkt_ider: [],
 }), aktive.find(x => x.id === 'sesong-1'));
 sjekk('etikett: { id, slug, navn }, kategori null', JSON.stringify(aktive.find(x => x.id === 'sesong-2')?.etikett) === JSON.stringify({ id: T.paske, slug: 'paske-1434', navn: 'Påske 1434' }) && aktive.find(x => x.id === 'sesong-2')?.kategori === null, aktive.find(x => x.id === 'sesong-2'));
 sjekk('første og siste dag er med (vis fra = vis til = i dag)', aktive.some(x => x.overskrift === 'Akkurat i dag'));

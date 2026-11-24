@@ -70,6 +70,12 @@
  * kommer fra 1.4.29 eller nyere, ellers av. Uten Frontend-URL gjelder den
  * ikke (1.4.43 som før). Se amendo_b2b_passord_modus().
  *
+ * 1.4.48 — «Bare koble de neste 25»: bare radene «Har konto: kobles og
+ * godkjennes», uten konto og e-post (også med velkomst-e-posten av). «Til
+ * manuell behandling» viser også tørrkjøringens manuelle, uten å lagre dem.
+ * Fakturamottak i Tellix (ebilag.com, Basware …, se
+ * amendo_b2b_er_fakturarobot()) blir manuelle: ingen konto, ingen e-post.
+ *
  * ⚠ Ingen kundedata i loggen — bare antall.
  */
 
@@ -204,6 +210,10 @@ function amendo_b2b_tellix_vurder(array $k, array $liste) {
     if (!amendo_b2b_har_orgnr($k) || $k['id'] === '') return $v('ikke_bedrift');
     $e = (string) $k['epost'];
     if ($e === '' || !is_email($e) || substr($e, -10) === '@dummy.com') return $v('manuell', 'uten_epost');
+    // 1.4.48: e-faktura-mottak (ebilag, Basware …) er ingen person. Ingen
+    // konto og ingen velkomst-e-post dit — heller ikke kobling til en konto
+    // med den adressen. Gjelder jobben og «Send invitasjon».
+    if (amendo_b2b_er_fakturarobot($e)) return $v('manuell', 'fakturarobot');
     if (count(amendo_b2b_tellix_med_epost($liste, $e)) > 1) return $v('manuell', 'flere_med_epost');
     $u = get_user_by('email', $e);
     if (!$u) return $v('inviter');
@@ -218,6 +228,26 @@ function amendo_b2b_tellix_vurder(array $k, array $liste) {
         return $v(get_user_meta($u->ID, '_amendo_invitasjon', true) === 'ikke_sendt' ? 'send' : 'ferdig', '', $u->ID);
     }
     return $v('koble', '', $u->ID);
+}
+
+/**
+ * Domenene til fakturamottak som står som e-post på bedrifter i Tellix
+ * (1.4.48). Domenet selv og underdomener treffer: «x@ebilag.com» og
+ * «x@mottak.ebilag.com», ikke «x@minebilag.com». Utvides med filteret
+ * `amendo_b2b_fakturarobot_domener`.
+ */
+const AMENDO_B2B_FAKTURAROBOT_DOMENER = ['ebilag.com', 'autoinvoice.no', 'basware.com', 'semine.net', 'faktura.poweroffice.net'];
+
+function amendo_b2b_er_fakturarobot($epost) {
+    $at = strrpos((string) $epost, '@');
+    if ($at === false) return false;
+    $domene = strtolower(rtrim(trim(substr((string) $epost, $at + 1)), '.'));
+    if ($domene === '') return false;
+    foreach ((array) apply_filters('amendo_b2b_fakturarobot_domener', AMENDO_B2B_FAKTURAROBOT_DOMENER) as $d) {
+        $d = strtolower(trim(trim((string) $d), '.'));
+        if ($d !== '' && ($domene === $d || substr($domene, -strlen($d) - 1) === '.' . $d)) return true;
+    }
+    return false;
 }
 
 /** Legg kunden på lista til manuell behandling. */
@@ -364,16 +394,25 @@ function amendo_b2b_inviter_gjenstar(array $plan) {
     return array_values(array_diff(array_map('strval', array_keys($plan['kunder'])), array_map('strval', array_keys($plan['resultat']))));
 }
 
-/** De neste 25. Kode til beskjeden. */
-function amendo_b2b_inviter_kjor($nokkel) {
-    if (!amendo_b2b_bryter('epost')) return 'epost_av';
+/**
+ * De neste 25. Kode til beskjeden.
+ *
+ * $bare_koble (1.4.48, «Bare koble»): bare radene «Har konto: kobles og
+ * godkjennes» — ingen konto opprettes og ingen e-post sendes, så det virker
+ * også med velkomst-e-posten av. Radene som er noe annet nå enn i
+ * tørrkjøringen, blir «endret» som ellers og røres ikke.
+ */
+function amendo_b2b_inviter_kjor($nokkel, $bare_koble = false) {
+    if (!$bare_koble && !amendo_b2b_bryter('epost')) return 'epost_av';
     // 1.4.43: uten Frontend-URL går lenken til WooCommerce (amendo_b2b_velkomst_lenke).
     $plan = amendo_b2b_inviter_plan();
     if (!$plan) return 'ingen_plan';
     if (!hash_equals($plan['nokkel'], (string) $nokkel)) return 'annen_plan';
     if (time() - (int) $plan['tid'] > AMENDO_B2B_INVITER_GYLDIG) return 'gammel_plan';
-    $ider = array_slice(amendo_b2b_inviter_gjenstar($plan), 0, AMENDO_B2B_INVITER_PER_RUNDE);
-    if (!$ider) return 'ferdig';
+    $ider = amendo_b2b_inviter_gjenstar($plan);
+    if ($bare_koble) $ider = array_values(array_filter($ider, function($tid) use ($plan) { return ($plan['kunder'][$tid]['handling'] ?? '') === 'koble'; }));
+    $ider = array_slice($ider, 0, AMENDO_B2B_INVITER_PER_RUNDE);
+    if (!$ider) return $bare_koble ? 'ferdig_koble' : 'ferdig';
 
     $las = 'amendo_b2b_invitasjon_las';
     if (!add_option($las, (string) time(), '', false)) {
@@ -396,7 +435,8 @@ function amendo_b2b_inviter_kjor($nokkel) {
                 $res[$tid] = 'endret';
                 continue;
             }
-            $res[$tid] = amendo_b2b_tellix_utfor($k, $v, true);
+            // Bare koble: aldri noe annet enn koblingen, og aldri e-post.
+            $res[$tid] = $bare_koble ? ($v['handling'] === 'koble' ? amendo_b2b_tellix_utfor($k, $v, false) : 'endret') : amendo_b2b_tellix_utfor($k, $v, true);
         }
         $ny = amendo_b2b_inviter_plan();
         if ($ny && $ny['nokkel'] === $plan['nokkel']) {
@@ -409,7 +449,7 @@ function amendo_b2b_inviter_kjor($nokkel) {
     } finally {
         delete_option($las);
     }
-    return 'sendt';
+    return $bare_koble ? 'koblet' : 'sendt';
 }
 
 // ── Velkomst-e-posten ───────────────────────────────────────────────────────
@@ -567,6 +607,8 @@ add_action('admin_post_amendo_b2b_auto', function() {
         $svar = amendo_b2b_inviter_torrkjor();
     } elseif ($handling === 'send') {
         $svar = amendo_b2b_inviter_kjor(is_scalar($p['plan'] ?? null) ? (string) $p['plan'] : '');
+    } elseif ($handling === 'koble') {
+        $svar = amendo_b2b_inviter_kjor(is_scalar($p['plan'] ?? null) ? (string) $p['plan'] : '', true);
     } elseif ($handling === 'forkast') {
         delete_option('amendo_b2b_invitasjon');
         $svar = 'forkastet';
@@ -630,6 +672,8 @@ const AMENDO_B2B_AUTO_MELDINGER = [
     'torrkjort'        => ['ok', 'Tørrkjøringen er ferdig. Se over listen før du sender. Ingenting er endret.'],
     'sendt'            => ['ok', 'Neste runde er behandlet. Se resultatet i listen.'],
     'ferdig'           => ['ok', 'Ingen flere å invitere i denne tørrkjøringen.'],
+    'koblet'           => ['ok', 'De neste med konto er koblet og godkjent. Ingen kontoer er opprettet, og ingen e-post er sendt.'],
+    'ferdig_koble'     => ['ok', 'Ingen flere å koble i denne tørrkjøringen.'],
     'forkastet'        => ['ok', 'Tørrkjøringen er forkastet.'],
     'fjernet'          => ['ok', 'Fjernet fra listen.'],
     'epost_av'         => ['feil', 'Velkomst-e-posten er slått av. Slå den på før du sender invitasjoner.'],
@@ -649,6 +693,7 @@ const AMENDO_B2B_MANUELL_GRUNNER = [
     'avvist'          => 'Søknaden er avvist her',
     'koblet_annen'    => 'Kontoen er koblet til en annen Tellix-kunde',
     'annet_orgnr'     => 'Kontoen har et annet org.nr',
+    'fakturarobot'    => 'E-posten er et fakturamottak (e-faktura), ikke en person',
 ];
 
 const AMENDO_B2B_HANDLINGER = [
@@ -682,6 +727,14 @@ function amendo_b2b_tellix_bedrifter_kort() {
     $plan = amendo_b2b_inviter_plan();
     $manuell = get_option('amendo_b2b_tellix_manuell', []);
     $manuell = is_array($manuell) ? $manuell : [];
+    // 1.4.48: de manuelle fra tørrkjøringen vises med en gang. Lista over
+    // fylles først når en runde behandler raden (eller jobben finner den), og
+    // tørrkjøringen skal ikke endre noe — derfor sto det «Ingen.» mens
+    // oppsummeringen talte dem. De lagres som før når runden kommer dit.
+    $fra_plan = [];
+    foreach ($plan ? $plan['kunder'] : [] as $tid => $v) {
+        if ($v['handling'] === 'manuell' && !isset($manuell[$tid]) && !isset($plan['resultat'][$tid])) $fra_plan[$tid] = $v;
+    }
     $frontend = amendo_frontend_url();
     ?>
     <div class="amendo-card" id="b2b-tellix-bedrifter">
@@ -719,6 +772,7 @@ function amendo_b2b_tellix_bedrifter_kort() {
         <p class="b2b-knapper"><button type="submit" form="amendo-b2b-auto" name="b2b_auto" value="torrkjor" class="amendo-btn-secondary"><?php echo $plan ? 'Tørrkjør på nytt' : 'Tørrkjør'; ?></button></p>
         <?php if ($plan):
             $igjen = count(amendo_b2b_inviter_gjenstar($plan));
+            $igjen_koble = count(array_filter(amendo_b2b_inviter_gjenstar($plan), function($tid) use ($plan) { return ($plan['kunder'][$tid]['handling'] ?? '') === 'koble'; }));
             $a = array_count_values(array_column($plan['kunder'], 'handling'));
             $gammel = time() - (int) $plan['tid'] > AMENDO_B2B_INVITER_GYLDIG;
         ?>
@@ -731,8 +785,11 @@ function amendo_b2b_tellix_bedrifter_kort() {
         <p class="b2b-knapper">
             <input type="hidden" form="amendo-b2b-auto" name="plan" value="<?php echo esc_attr($plan['nokkel']); ?>">
             <button type="submit" form="amendo-b2b-auto" name="b2b_auto" value="send" class="amendo-btn-secondary b2b-bekreft"<?php disabled(!amendo_b2b_bryter('epost')); ?> data-bekreft="<?php echo esc_attr('Behandle de neste ' . min($igjen, AMENDO_B2B_INVITER_PER_RUNDE) . '? Nye kontoer får velkomst-e-posten.'); ?>">Send neste <?php echo (int) min($igjen, AMENDO_B2B_INVITER_PER_RUNDE); ?></button>
+ <?php if ($igjen_koble): ?>
+            <button type="submit" form="amendo-b2b-auto" name="b2b_auto" value="koble" class="amendo-btn-secondary b2b-bekreft b2b-bare-koble" data-bekreft="<?php echo esc_attr('Koble og godkjenne de neste ' . min($igjen_koble, AMENDO_B2B_INVITER_PER_RUNDE) . ' som har konto? Ingen kontoer opprettes, og ingen e-post sendes.'); ?>">Bare koble de neste <?php echo (int) min($igjen_koble, AMENDO_B2B_INVITER_PER_RUNDE); ?></button>
+            <?php endif; ?>
             <button type="submit" form="amendo-b2b-auto" name="b2b_auto" value="forkast" class="amendo-btn-secondary">Forkast tørrkjøringen</button>
-            <?php if (!amendo_b2b_bryter('epost')): ?><span class="field-help">Slå på velkomst-e-posten først.</span><?php endif; ?>
+            <?php if (!amendo_b2b_bryter('epost')): ?><span class="field-help">«Send neste» krever velkomst-e-posten. «Bare koble» gjør ikke det.</span><?php endif; ?>
         </p>
         <?php endif; ?>
         <table class="amendo-tabell b2b-inviter-tabell">
@@ -751,8 +808,8 @@ function amendo_b2b_tellix_bedrifter_kort() {
         </table>
         <?php endif; ?>
 
-        <h3>Til manuell behandling<?php echo $manuell ? ' (' . count($manuell) . ')' : ''; ?></h3>
-        <?php if (!$manuell): ?>
+        <h3>Til manuell behandling<?php echo ($manuell || $fra_plan) ? ' (' . (count($manuell) + count($fra_plan)) . ')' : ''; ?></h3>
+        <?php if (!$manuell && !$fra_plan): ?>
             <p class="field-help">Ingen.</p>
         <?php else: ?>
         <p class="field-help">Bedrifter i Tellix som ikke kunne kobles automatisk. Rett opp i Tellix eller på kontoen, og fjern dem fra listen når de er behandlet.</p>
@@ -766,6 +823,15 @@ function amendo_b2b_tellix_bedrifter_kort() {
                 <td><?php echo esc_html($m['epost'] ?: '—'); ?></td>
                 <td><?php echo esc_html(AMENDO_B2B_MANUELL_GRUNNER[$m['grunn']] ?? $m['grunn']); ?></td>
                 <td><button type="submit" form="amendo-b2b-auto" name="b2b_fjern" value="<?php echo esc_attr($tid); ?>" class="amendo-btn-secondary b2b-manuell-fjern">Fjern</button></td>
+            </tr>
+            <?php endforeach; ?>
+            <?php foreach ($fra_plan as $tid => $m): ?>
+            <tr class="b2b-manuell-rad b2b-manuell-plan" data-tellix="<?php echo esc_attr($tid); ?>">
+                <td><?php echo esc_html($m['navn'] ?: '—'); ?><br><span class="field-help">Tellix-kunde <?php echo esc_html($tid); ?></span></td>
+                <td><?php echo esc_html($m['orgnr']); ?></td>
+                <td><?php echo esc_html($m['epost'] ?: '—'); ?></td>
+                <td><?php echo esc_html(AMENDO_B2B_MANUELL_GRUNNER[$m['grunn']] ?? $m['grunn']); ?></td>
+                <td><span class="field-help">Fra tørrkjøringen</span></td>
             </tr>
             <?php endforeach; ?>
             </tbody>

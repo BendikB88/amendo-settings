@@ -7,7 +7,8 @@
  *
  *     overskrift   påkrevd
  *     tekst        kort tekst under overskriften
- *     kilde        'kategori' eller 'etikett' (WooCommerce-kategori eller -etikett)
+ *     kilde        'kategori', 'etikett' (WooCommerce-kategori eller -etikett) eller
+ *                  'produkter' (1.4.48: utvalgte produkter, `produkt_ider`, i rekkefølge)
  *     antall       maks antall produkter, 1–24 (standard 8)
  *     sortering    rekkefølgen på forsiden, lavest først
  *     vis_fra      'Y-m-d' eller tom (= fra nå), første dag den vises
@@ -20,9 +21,13 @@
  * frontenden kan hente produktene:
  *
  *     [{ id, overskrift, tekst, kilde, kategori: {id, slug, navn}|null,
- *        etikett: {id, slug, navn}|null, antall, sortering, vis_fra, vis_til }]
+ *        etikett: {id, slug, navn}|null, antall, sortering, vis_fra, vis_til,
+ *        produkt_ider: int[] }]
  *
- * En seksjon med en kategori eller etikett som er slettet, er utelatt. Tom
+ * `produkt_ider` (1.4.48) er med på alle seksjonene: de publiserte produktene
+ * når kilden er 'produkter', ellers []. En seksjon med en kategori eller
+ * etikett som er slettet, eller med produkter der ingen er publisert, er
+ * utelatt. Tom
  * liste når ingen er aktive (feltet er alltid med fra 1.4.34).
  *
  * ⚠ Frontenden mellomlagrer /settings (ISR), så en seksjon som starter ved
@@ -73,7 +78,7 @@ function amendo_sesong_rens_liste(array $liste) {
             $id = 'sesong-' . $neste;
         }
         $brukt[$id] = true;
-        $kilde = ($s['kilde'] ?? '') === 'etikett' ? 'etikett' : 'kategori';
+        $kilde = in_array($s['kilde'] ?? '', ['etikett', 'produkter'], true) ? $s['kilde'] : 'kategori';
         $ut[] = [
             'id'         => $id,
             'overskrift' => $overskrift,
@@ -81,6 +86,7 @@ function amendo_sesong_rens_liste(array $liste) {
             'kilde'      => $kilde,
             'kategori'   => $kilde === 'kategori' ? max(0, (int) ($s['kategori'] ?? 0)) : 0,
             'etikett'    => $kilde === 'etikett' ? max(0, (int) ($s['etikett'] ?? 0)) : 0,
+            'produkt_ider' => $kilde === 'produkter' ? amendo_produkt_ider($s['produkt_ider'] ?? [], 24) : [],
             'antall'     => max(1, min(24, (int) ($s['antall'] ?? AMENDO_SESONG_ANTALL) ?: AMENDO_SESONG_ANTALL)),
             'sortering'  => is_numeric($s['sortering'] ?? null) ? (int) $s['sortering'] : ($i + 1) * 10,
             'vis_fra'    => amendo_sesong_dato($s['vis_fra'] ?? ''),
@@ -113,7 +119,8 @@ function amendo_sesong_rest() {
         if (amendo_sesong_status($s) !== 'aktiv') continue;
         $kategori = $s['kilde'] === 'kategori' ? amendo_sesong_term($s['kategori'], 'product_cat') : null;
         $etikett  = $s['kilde'] === 'etikett' ? amendo_sesong_term($s['etikett'], 'product_tag') : null;
-        if (!$kategori && !$etikett) continue;
+        $produkter = $s['kilde'] === 'produkter' ? amendo_produkt_ider_publisert($s['produkt_ider']) : [];
+        if (!$kategori && !$etikett && !$produkter) continue;
         $ut[] = [
             'id'         => $s['id'],
             'overskrift' => $s['overskrift'],
@@ -125,6 +132,7 @@ function amendo_sesong_rest() {
             'sortering'  => $s['sortering'],
             'vis_fra'    => $s['vis_fra'],
             'vis_til'    => $s['vis_til'],
+            'produkt_ider' => $produkter,
         ];
     }
     usort($ut, function($a, $b) { return $a['sortering'] <=> $b['sortering']; });
@@ -173,7 +181,7 @@ function amendo_sesong_etikett_velger($name, $valgt) {
 /** Én seksjon. `$i` er et tall, eller «__i__» i malen. */
 function amendo_sesong_rad($i, array $s) {
     $n = 'sesong[seksjoner][' . $i . ']';
-    $kilde = ($s['kilde'] ?? 'kategori') === 'etikett' ? 'etikett' : 'kategori';
+    $kilde = in_array($s['kilde'] ?? '', ['etikett', 'produkter'], true) ? $s['kilde'] : 'kategori';
     $status = $s ? amendo_sesong_status($s) : '';
     $tekster = ['aktiv' => 'Vises nå', 'kommer' => 'Vises fra ' . ($s['vis_fra'] ?? ''), 'utlopt' => 'Utløpt', 'aldri' => '⚠ «Vis til» er før «Vis fra» – vises aldri'];
     ?>
@@ -192,11 +200,13 @@ function amendo_sesong_rad($i, array $s) {
                     <select name="<?php echo esc_attr($n); ?>[kilde]" class="sesong-kilde">
                         <option value="kategori" <?php selected($kilde, 'kategori'); ?>>Kategori</option>
                         <option value="etikett" <?php selected($kilde, 'etikett'); ?>>Etikett</option>
+                        <option value="produkter" <?php selected($kilde, 'produkter'); ?>>Utvalgte produkter</option>
                     </select>
                 </div>
                 <div class="amendo-field">
                     <div class="sesong-bare-kategori" <?php echo $kilde === 'kategori' ? '' : 'hidden'; ?>><label>Kategori</label><?php amendo_kategori_velger($n . '[kategori]', (int) ($s['kategori'] ?? 0)); ?></div>
                     <div class="sesong-bare-etikett" <?php echo $kilde === 'etikett' ? '' : 'hidden'; ?>><label>Etikett</label><?php amendo_sesong_etikett_velger($n . '[etikett]', (int) ($s['etikett'] ?? 0)); ?></div>
+                    <div class="sesong-bare-produkter" <?php echo $kilde === 'produkter' ? '' : 'hidden'; ?>><label>Produkter, i rekkefølge</label><?php amendo_produktvelger($n . '[produkt_ider]', (array) ($s['produkt_ider'] ?? []), 'Produkter i seksjonen'); ?></div>
                 </div>
             </div>
             <div class="amendo-grid-2">
@@ -220,7 +230,7 @@ add_action('amendo_admin_paneler', function() {
             <?php amendo_lagring_felt('sesong'); ?>
             <input type="hidden" name="sesong[finnes]" value="1">
             <h2>Sesongseksjoner på forsiden</h2>
-            <p class="amendo-desc">Seksjoner med produkter fra en kategori eller etikett, som vises i en periode («Julekaker» fra 1. til 24. desember). Nettsiden viser bare dem som gjelder i dag, i butikkens tidssone. Etter lagring oppdateres nettsiden i løpet av et minutt; en seksjon som starter eller slutter ved midnatt, vises eller forsvinner neste gang nettsiden henter innstillingene.</p>
+            <p class="amendo-desc">Seksjoner med produkter fra en kategori, en etikett eller produkter du velger selv, som vises i en periode («Julekaker» fra 1. til 24. desember). Nettsiden viser bare dem som gjelder i dag, i butikkens tidssone. Endringer vises på nettsiden innen 5 minutter, også når en seksjon starter eller slutter ved midnatt.</p>
             <div id="sesong-liste" class="amendo-repeter-liste">
                 <?php foreach ($seksjoner as $i => $s) amendo_sesong_rad($i, $s); ?>
             </div>

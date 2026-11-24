@@ -57,6 +57,10 @@ const KUNDER = [
   k('T12', 'kobl@bk.no', '911000012', 'Kobl AS'),
   k('T13', '', '911000013', 'Uten Epost AS'),
   k('T14', 'av@bk.no', '911000014', 'Av AS'),
+  // 1.4.48: fakturamottak (domenet og underdomener, store bokstaver) og et domene som bare ligner.
+  k('T15', 'Faktura@EBILAG.com', '911000015', 'Robot En AS'),
+  k('T16', 'inn@mottak.basware.com', '911000016', 'Robot To AS'),
+  k('T17', 'ola@minebilag.com', '911000017', 'Ligner AS'),
 ];
 const TELLIX = { moduler: ['b2b'], tellix: '1', grupper: [{ id: 14, name: 'Bedriftskunder', discountPercent: 10 }], kundegrupper_ny: { 14: { gjelder: 'nettbutikk', b2b: 1, levering: 0 } },
   helsebygget: null, store_groups: null, kundegrupper: null, sov: null, kast: null, api_feil: null, side: null, faktura: null };
@@ -66,7 +70,7 @@ await get('/amendo-test/v1/setup');
 // (som butikkene som kommer fra 1.4.29–1.4.45). Av: suiten passordlenker.
 await opt({ amendo_kasse_secret: SECRET, amendo_frontend_url: 'https://front.example.no', amendo_butikk_navn: 'Testbakeriet', amendo_butikk_logo_mork: 'https://cdn.example.no/logo-mork.png', amendo_test_epost_fang: '1', amendo_b2b_passordlenker: '1' });
 await klargjor({ ...TELLIX, kunder: KUNDER, liste_slett: true, nullstill: true });
-await k1429({ nullstill: true, slett_epost: ['ekte@firma.no', 'ny1@bk.no', 'ny6@bk.no', 'finnes@bk.no'], brukere: [
+await k1429({ nullstill: true, slett_epost: ['ekte@firma.no', 'ny1@bk.no', 'ny6@bk.no', 'finnes@bk.no', 'ola@minebilag.com', 'faktura@ebilag.com', 'inn@mottak.basware.com'], brukere: [
   { epost: 'bedrift@bk.no' }, { epost: 'privat@bk.no' }, { epost: 'to@bk.no' }, { epost: 'annen@bk.no' }, { epost: 'falsk@bk.no' },
   { epost: 'avvist@bk.no', meta: { _b2b_status: 'avvist' } }, { epost: 'soknad@bk.no' }, { epost: 'login@bk.no', passord: 'Riktig-passord-1' },
   { epost: 'wplogin@bk.no' }, { epost: 'butikk@bk.no', rolle: 'shop_manager' }, { epost: 'kobl@bk.no', meta: { _tellixCustomerId: 'T2' } }, { epost: 'av@bk.no' },
@@ -136,7 +140,7 @@ t = await tilstand();
 sjekk('jobben slått på: planlagt, ingen grunnlinje ennå', svar(r.til) === 'lagret' && t.planlagt && t.kjente === null, t);
 r = await jobb();
 t = await tilstand();
-sjekk('første kjøring: grunnlinje med alle 14 Tellix-kundene, ingen kontoer', r.svar?.status === 'grunnlinje' && r.svar.antall === 14 && t.kjente.length === 14 && (await m1('ekte@firma.no')) === null, [r, t.kjente]);
+sjekk('første kjøring: grunnlinje med alle 17 Tellix-kundene (1.4.48: T15–T17 for fakturamottakene), ingen kontoer', r.svar?.status === 'grunnlinje' && r.svar.antall === 17 && t.kjente.length === 17 && (await m1('ekte@firma.no')) === null, [r, t.kjente]);
 await k1429({ brukere: [{ epost: 'finnes@bk.no' }] });
 const NYE = [
   k('N1', 'ny1@bk.no', '911100001', 'Ny En AS', { phone: '+4799990001' }),
@@ -208,6 +212,7 @@ const h = id => p.kunder[id]?.handling + (p.kunder[id]?.grunn ? ':' + p.kunder[i
 sjekk('tørrkjørt', svar(r.til) === 'torrkjort' && p.nokkel, r);
 sjekk('uten konto → inviteres; konto uten kobling → kobles; konto herfra uten e-post → sendes', h('T6') === 'inviter' && h('T14') === 'koble' && h('N1') === 'send', [h('T6'), h('T14'), h('N1')]);
 sjekk('manuelt: flere med e-posten, avvist, butikkbruker, koblet annen, annet org.nr, uten e-post', h('T3') === 'manuell:flere_med_epost' && h('T7') === 'manuell:avvist' && h('T11') === 'manuell:butikkbruker' && h('T12') === 'manuell:koblet_annen' && h('T5') === 'manuell:annet_orgnr' && h('T13') === 'manuell:uten_epost', p.kunder);
+sjekk('1.4.48: fakturamottak (ebilag.com med store bokstaver, underdomene av basware.com) → manuelt; minebilag.com inviteres', h('T15') === 'manuell:fakturarobot' && h('T16') === 'manuell:fakturarobot' && h('T17') === 'inviter', [h('T15'), h('T16'), h('T17')]);
 sjekk('ferdige og ikke-bedrifter er ikke med', ['T1', 'T8', 'T9', 'T10', 'N2', 'N6', 'T2', 'N4'].every(id => !p.kunder[id]), Object.keys(p.kunder));
 sjekk('tørrkjøringen endret ingenting', (await m1('ekte@firma.no')) === null && (await m1('av@bk.no'))._b2b_status === 'venter' && t.epost.length === 1);
 r = await handling({ b2b_auto: 'send', plan: 'feil' });
@@ -217,18 +222,47 @@ sjekk('kunde-rolle kan ikke sende', r.stoppet === true, r);
 await handling({ b2b_auto: 'lagre', b2b_bryter_auto: '1' });
 r = await handling({ b2b_auto: 'send', plan: p.nokkel });
 sjekk('velkomst-e-posten av: sender ikke', svar(r.til) === 'epost_av' && (await m1('ekte@firma.no')) === null, r);
+// 1.4.48: de manuelle fra tørrkjøringen i «Til manuell behandling» med en gang.
+html = await side();
+let kortP = html.slice(html.indexOf('id="b2b-tellix-bedrifter"'));
+const manuelleP = Object.entries(p.kunder).filter(([, v]) => v.handling === 'manuell').map(([id]) => id);
+const lagretM = Object.keys((await tilstand()).manuell);
+const forventM = new Set([...lagretM, ...manuelleP]).size;
+sjekk('1.4.48: manuell-lista viser de manuelle fra tørrkjøringen før noen runde (T3, T7, T13)', ['T3', 'T7', 'T13'].every(id => kortP.includes('b2b-manuell-rad b2b-manuell-plan" data-tellix="' + id + '"')) && !kortP.includes('<p class="field-help">Ingen.</p>'), kortP.slice(kortP.indexOf('Til manuell behandling'), kortP.indexOf('Til manuell behandling') + 600));
+sjekk('1.4.48: antallet i overskriften = lagrede + fra tørrkjøringen, uten dobbelttelling', kortP.includes('Til manuell behandling (' + forventM + ')'), [forventM, lagretM, manuelleP]);
+sjekk('1.4.48: tørrkjøringens manuelle er ikke lagret (tørrkjøringen endrer ingenting)', !(await tilstand()).manuell.T7);
+sjekk('1.4.48: «Bare koble» vises og er ikke sperret med e-posten av', /value="koble" class="[^"]*b2b-bare-koble"[^>]*>Bare koble de neste 1</.test(kortP) && !/value="koble"[^>]*disabled/.test(kortP), kortP.match(/<button[^>]*value="koble"[^>]*>[^<]*/)?.[0]);
+// «Bare koble» med velkomst-e-posten av
+r = await handling({ b2b_auto: 'koble', plan: 'feil' });
+sjekk('1.4.48: bare koble, annen nøkkel: avvist', svar(r.til) === 'annen_plan' && Object.keys((await tilstand()).plan.resultat).length === 0, r);
+r = await handling({ b2b_auto: 'koble', plan: p.nokkel }, 'customer');
+sjekk('1.4.48: bare koble, kunde-rolle: stoppet', r.stoppet === true, r);
+const eposterFør = (await tilstand()).epost.length;
+r = await handling({ b2b_auto: 'koble', plan: p.nokkel });
+t = await tilstand();
+m = await m1('av@bk.no');
+sjekk('1.4.48: bare koble: T14 koblet og godkjent', svar(r.til) === 'koblet' && godkjent(m) && m._tellixCustomerId === 'T14' && t.plan.resultat.T14 === 'koblet', [r, t.plan.resultat, m]);
+sjekk('1.4.48: bare koble: bare koble-radene har resultat (ingen inviter/send/manuell)', Object.keys(t.plan.resultat).every(id => p.kunder[id].handling === 'koble') && Object.keys(t.plan.resultat).length === 1, t.plan.resultat);
+sjekk('1.4.48: bare koble: ingen konto opprettet (T6), ingen e-post (N1 ikke sendt)', (await m1('ekte@firma.no')) === null && (await m1('ny1@bk.no'))._amendo_invitasjon === 'ikke_sendt' && t.epost.length === eposterFør, [t.epost.length, eposterFør]);
+sjekk('1.4.48: bare koble: manuelle ikke lagt til lista ennå', !t.manuell.T7);
+r = await handling({ b2b_auto: 'koble', plan: p.nokkel });
+sjekk('1.4.48: bare koble igjen: ingen flere å koble', svar(r.til) === 'ferdig_koble' && Object.keys((await tilstand()).plan.resultat).length === 1, r);
+html = await side();
+kortP = html.slice(html.indexOf('id="b2b-tellix-bedrifter"'));
+sjekk('1.4.48: kortet: «Bare koble» borte når ingen er igjen, resultatet på T14', !kortP.includes('value="koble"') && /data-tellix="T14"[\s\S]*?Koblet og godkjent/.test(kortP));
 await handling({ b2b_auto: 'lagre', b2b_bryter_auto: '1', b2b_bryter_epost: '1' });
 r = await handling({ b2b_auto: 'send', plan: p.nokkel });
 t = await tilstand();
 p = t.plan;
 m = await m1('ekte@firma.no');
-sjekk('sendt: alle 12 behandlet i én runde', svar(r.til) === 'sendt' && Object.keys(p.resultat).length === 12, [r, p.resultat]);
+sjekk('sendt: alle 15 behandlet (T14 alt koblet med «Bare koble», resten i én runde)', svar(r.til) === 'sendt' && Object.keys(p.resultat).length === 15, [r, p.resultat]);
 sjekk('T6: konto, godkjent, koblet, invitert', godkjent(m) && m._tellixCustomerId === 'T6' && m._amendo_invitasjon === 'sendt' && p.resultat.T6 === 'invitert', m);
 m = await m1('av@bk.no');
 sjekk('T14: godkjent og koblet, søknaden borte, ingen e-post', godkjent(m) && m.billing_org_number === '911000014' && m._orgnr_soknad === '' && p.resultat.T14 === 'koblet' && !t.epost.some(e => e.til[0] === 'av@bk.no'), m);
 sjekk('N1: e-posten sendt nå', p.resultat.N1 === 'invitert' && (await m1('ny1@bk.no'))._amendo_invitasjon === 'sendt' && t.epost.some(e => e.til[0] === 'ny1@bk.no'));
-sjekk('3 e-poster til sammen (ny6, ekte, ny1)', t.epost.length === 3, t.epost.map(e => e.til[0]));
-sjekk('de manuelle står på lista', ['T3', 'T4', 'T5', 'T7', 'T11', 'T12', 'T13', 'N3', 'N5'].every(id => t.manuell[id]), Object.keys(t.manuell));
+sjekk('4 e-poster til sammen (ny6, ekte, ny1, ola@minebilag)', t.epost.length === 4 && t.epost.some(e => e.til[0] === 'ola@minebilag.com'), t.epost.map(e => e.til[0]));
+sjekk('1.4.48: ingen konto og ingen e-post til fakturamottakene', (await m1('faktura@ebilag.com')) === null && (await m1('inn@mottak.basware.com')) === null && !t.epost.some(e => /@([a-z0-9-]+\.)*(ebilag|basware)\.com$/i.test(e.til[0])) && p.resultat.T15 === 'manuell' && t.manuell.T16?.grunn === 'fakturarobot', { T15: p.resultat.T15, T16: p.resultat.T16, manuell15: t.manuell.T15, manuell16: t.manuell.T16, konto15: await m1('faktura@ebilag.com'), konto16: await m1('inn@mottak.basware.com'), til: t.epost.map(e => e.til[0]) });
+sjekk('de manuelle står på lista', ['T3', 'T4', 'T5', 'T7', 'T11', 'T12', 'T13', 'T15', 'T16', 'N3', 'N5'].every(id => t.manuell[id]), Object.keys(t.manuell));
 r = await handling({ b2b_auto: 'send', plan: p.nokkel });
 sjekk('neste runde: ferdig', svar(r.til) === 'ferdig', r);
 html = await side();
