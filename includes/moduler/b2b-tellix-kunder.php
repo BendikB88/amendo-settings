@@ -652,7 +652,7 @@ function amendo_b2b_tellix_kort() {
                <label>Passord <input type="password" form="amendo-tellix-web" name="tellix_web_passord" value="" autocomplete="new-password" placeholder="<?php echo esc_attr($l['passord'] !== '' ? 'Satt — tomt felt beholder det' : 'Ikke satt'); ?>"></label>
                <label>API-nøkkel <input type="password" form="amendo-tellix-web" name="tellix_web_nokkel" value="" autocomplete="off" placeholder="<?php echo esc_attr($l['nokkel'] !== '' ? 'Satt — tomt felt beholder den' : 'Ikke satt'); ?>"></label></p>
             <p class="b2b-knapper">
-                <button type="submit" form="amendo-tellix-web" class="amendo-btn-secondary">Lagre Tellix-tilgang</button>
+                <button type="submit" form="amendo-tellix-web" class="amendo-btn-secondary b2b-lagre">Lagre Tellix-tilgang</button>
                 <button type="submit" form="amendo-tellix-web" name="tellix_web_test" value="1" class="amendo-btn-secondary">Test innloggingen</button>
                 <?php if ($l['bruker'] !== '' || $l['passord'] !== ''): ?>
                 <button type="submit" form="amendo-tellix-web" name="tellix_web_fjern" value="1" class="amendo-btn-danger b2b-bekreft" data-bekreft="Fjerne den egne Tellix-tilgangen?">Fjern</button>

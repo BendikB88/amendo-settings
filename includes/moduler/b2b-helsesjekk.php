@@ -275,7 +275,7 @@ function amendo_b2b_helse_kort() {
             <input type="text" id="b2b_helse_epost" form="amendo-b2b-helse" name="b2b_helse_epost" class="regular-text" value="<?php echo esc_attr($mottakere); ?>" placeholder="<?php echo esc_attr((string) get_option('admin_email')); ?>"><br>
             <span class="field-help">Én eller flere adresser, skilt med komma. Tomt = nettstedets admin-e-post. E-post sendes bare når statusen endrer seg: når noe slutter å virke, og når det virker igjen.</span></p>
         <p class="b2b-knapper">
-            <button type="submit" form="amendo-b2b-helse" name="b2b_helse" value="lagre" class="amendo-btn-secondary">Lagre</button>
+            <button type="submit" form="amendo-b2b-helse" name="b2b_helse" value="lagre" class="amendo-btn-secondary b2b-lagre">Lagre</button>
             <button type="submit" form="amendo-b2b-helse" name="b2b_helse" value="sjekk" class="amendo-btn-secondary">Sjekk nå</button>
         </p>
     </div>

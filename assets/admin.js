@@ -444,6 +444,89 @@ $(document).on('click', '.slett-antall-regel', function() {
         if (!confirm($(this).data('bekreft'))) e.preventDefault();
     });
 
+    // ── B2B: ulagrede endringer, og bryterne med «Lagre innstillinger» (1.4.51) ──
+    // Kortene har egne skjemaer (form="amendo-b2b-auto" …), og hver knapp sender
+    // bare sitt eget. Før gikk en endret bryter tapt uten beskjed når man
+    // trykket Lagre et annet sted. Nå:
+    //   - «Lagre» i et kort (.b2b-lagre) lagrer kortet sitt, som før;
+    //   - «Lagre innstillinger» tar med bryterne som er ENDRET i kortene
+    //     (skjulte amendo_b2b_brytere[<navn>] — se b2b-tellix-bedrifter.php);
+    //   - er noe endret som knappen IKKE lagrer (et annet kort, et tekstfelt i
+    //     et kort, Kundegrupper fra en kortknapp), står «Du har ulagrede
+    //     endringer» i kortet, og knappen spør før den sender.
+    // Feltene som følges, er de i skjemaer som har en .b2b-lagre (ikke søk,
+    // ikke valgene per rad i Søknader/Tellix-kobling), og delene av
+    // hovedskjemaet på B2B-siden ([data-amendo-del], f.eks. Kundegrupper).
+    var b2bHoved = function() { return $('input[name="action"][value="amendo_save_settings"]').closest('form')[0] || null; };
+    var b2bFelt = function() {
+        var skjemaer = {};
+        $('#tab-b2b .b2b-lagre').each(function() { var f = this.getAttribute('form'); if (f) skjemaer[f] = true; });
+        return $('#tab-b2b').find('input, textarea, select').filter(function() {
+            var f = this.getAttribute('form');
+            return !!(f && skjemaer[f]) && !/^(hidden|search|submit|button|reset)$/i.test(this.type || '');
+        });
+    };
+    var b2bEndret = function(el) {
+        if (el.type === 'checkbox' || el.type === 'radio') return el.checked !== el.defaultChecked;
+        if (el.tagName === 'SELECT') return $(el).find('option').toArray().some(function(o) { return o.selected !== o.defaultSelected; });
+        return el.value !== el.defaultValue;
+    };
+    var b2bDeler = function() {
+        return $('#tab-b2b [data-amendo-del]').filter(function() { return $(this).find('> .amendo-endret').val() === '1'; });
+    };
+    var b2bKort = function(el) { return $(el).closest('.amendo-card')[0] || null; };
+    var b2bNavn = function(kort) {
+        // ⚠ Ikke $.trim: den finnes ikke i jQuery 4 (testene).
+        return $(kort).children('h2').first().text().replace(/\s*\(\d+\)\s*$/, '').trim() || 'B2B';
+    };
+    var b2bMerk = function() {
+        var skitne = [];
+        b2bFelt().each(function() { var k = b2bKort(this); if (k && b2bEndret(this) && $.inArray(k, skitne) < 0) skitne.push(k); });
+        b2bDeler().each(function() { var k = b2bKort(this); if (k && $.inArray(k, skitne) < 0) skitne.push(k); });
+        $('#tab-b2b .amendo-card').each(function() {
+            var merke = $(this).children('.b2b-ulagret');
+            if ($.inArray(this, skitne) >= 0) {
+                if (!merke.length) $('<div class="b2b-ulagret" role="status">Du har ulagrede endringer</div>').insertAfter($(this).children('h2').first());
+            } else merke.remove();
+        });
+    };
+    $(document).on('input change', '#tab-b2b input, #tab-b2b textarea, #tab-b2b select', function() { setTimeout(b2bMerk, 0); });
+    $(document).on('click', '#tab-b2b [data-amendo-del] button', function() { setTimeout(b2bMerk, 0); });
+
+    var b2bSist = null;
+    $(document).on('click', 'button[type="submit"], input[type="submit"]', function() { b2bSist = this; });
+    $(document).on('submit', 'form', function(e) {
+        if (!$('#tab-b2b').length) return;
+        var skjema = this;
+        var knapp = (e.originalEvent && e.originalEvent.submitter) || b2bSist;
+        b2bSist = null;
+        var hoved = skjema === b2bHoved();
+        // Skjemaet «Lagre» i et kort lagrer; andre knapper (Tørrkjør, Sjekk nå …) lagrer ingenting.
+        var lagrer = knapp && $(knapp).hasClass('b2b-lagre') ? knapp.getAttribute('form') : null;
+        var tapt = [], brytere = [];
+        b2bFelt().each(function() {
+            if (!b2bEndret(this)) return;
+            if (hoved && this.type === 'checkbox') { brytere.push(this); return; }
+            if (lagrer && this.getAttribute('form') === lagrer) return;
+            var k = b2bKort(this);
+            if (k && $.inArray(k, tapt) < 0) tapt.push(k);
+        });
+        if (!hoved) b2bDeler().each(function() { var k = b2bKort(this); if (k && $.inArray(k, tapt) < 0) tapt.push(k); });
+        if (tapt.length) {
+            var navn = $.map(tapt, function(k) { return '«' + b2bNavn(k) + '»'; }).join(', ');
+            if (!confirm('Du har ulagrede endringer i ' + navn + '. De lagres ikke med denne knappen og går tapt. Vil du fortsette likevel?')) {
+                e.preventDefault();
+                return;
+            }
+        }
+        if (hoved) {
+            $(skjema).find('.b2b-bryter-kopi').remove();
+            $.each(brytere, function(i, el) {
+                $('<input type="hidden" class="b2b-bryter-kopi">').attr('name', 'amendo_b2b_brytere[' + el.name + ']').val(el.checked ? '1' : '0').appendTo(skjema);
+            });
+        }
+    });
+
     // Kundegrupper: gruppene uten kunder er skjult til man ber om dem.
     $('#vis-tomme-kundegrupper').on('click', function() {
         $('.kundegruppe-tom').prop('hidden', false);

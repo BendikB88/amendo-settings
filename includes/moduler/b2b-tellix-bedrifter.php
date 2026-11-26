@@ -625,10 +625,11 @@ function amendo_b2b_velkomst_send($id) {
      * legger inn en ny vei til å sende.
      *
      * Treffer den, er det ikke en feil i kundens data: det er en vei vi ikke
-     * hadde tenkt på. Derfor loggen — uten adressen, bare bruker-ID-en.
+     * hadde tenkt på. Derfor loggen — i pluginens egen logg (amendo-tellix)
+     * som resten av fila, uten adresse eller bruker-ID: bare antall i loggen.
      */
     if (amendo_b2b_er_fakturarobot($u->user_email) || amendo_b2b_er_fakturaadresse($u->user_email)) {
-        error_log('[amendo-b2b] velkomst-e-post stoppet: fakturaadresse, bruker ' . (int) $u->ID);
+        amendo_tellix_logg('B2B: 1 velkomst-e-post stoppet (fakturaadresse)');
         return false;
     }
     $nokkel = get_password_reset_key($u);
@@ -693,6 +694,57 @@ add_filter('woocommerce_disable_password_change_notification', function($av) {
 
 // ── Admin ───────────────────────────────────────────────────────────────────
 
+/**
+ * Bryterne for bedriftskunder fra Tellix. $nye: ['auto' => bool, 'jobb' =>
+ * bool, 'epost' => bool] — bare nøklene som er med, endres. Brukes av «Lagre»
+ * i kortet og (1.4.51) av «Lagre innstillinger».
+ */
+function amendo_b2b_sett_brytere(array $nye) {
+    $jobb_for = amendo_b2b_bryter('jobb');
+    foreach (['auto', 'jobb', 'epost'] as $b) {
+        if (array_key_exists($b, $nye)) update_option('amendo_b2b_' . $b, $nye[$b] ? '1' : '', false);
+    }
+    if (amendo_b2b_bryter('jobb') && !$jobb_for) {
+        // Ny grunnlinje: bare kunder som opprettes i Tellix fra nå av.
+        delete_option('amendo_b2b_tellix_kjente');
+        wp_clear_scheduled_hook('amendo_b2b_tellix_jobb');
+        wp_schedule_event(time() + 60, 'hourly', 'amendo_b2b_tellix_jobb');
+    }
+    if (!amendo_b2b_bryter('jobb')) wp_clear_scheduled_hook('amendo_b2b_tellix_jobb');
+}
+
+/*
+ * ── «Lagre innstillinger» lagrer også bryterne på B2B-siden (1.4.51) ───────
+ *
+ * Kortene på B2B-siden har egne skjemaer (form="amendo-b2b-auto" …), fordi
+ * HTML ikke tillater skjemaer i hovedskjemaet. «Lagre innstillinger» nederst
+ * sendte derfor aldri bryterne, og en bryter som var slått på der, var av igjen
+ * etter lagringen — uten beskjed. Nå kopierer admin.js de bryterne som er
+ * ENDRET i nettleseren inn i hovedskjemaet som
+ *     amendo_b2b_brytere[<feltnavn>] = '1' | '0'
+ * og de lagres her med samme regler som «Lagre» i kortet. Bare endrede
+ * brytere sendes: en side som har stått åpen, skal ikke skrive tilbake brytere
+ * noen andre har endret siden (samme tanke som includes/lagring.php). Uten
+ * feltet (eldre side, annen klient) er alt som før.
+ *
+ * Tekstfelt i kortene (velkomst-e-posten, mottakerne for helsesjekken,
+ * Tellix-tilgangen) lagres fortsatt bare med kortets egen «Lagre»; er de
+ * endret, får admin «Du har ulagrede endringer» før noe sendes (admin.js).
+ */
+add_action('amendo_lagre_innstillinger', function($post) {
+    $b = $post['amendo_b2b_brytere'] ?? null;
+    if (!is_array($b)) return;
+    $verdi = function($navn) use ($b) {
+        return isset($b[$navn]) && is_scalar($b[$navn]) ? (string) $b[$navn] === '1' : null;
+    };
+    $nye = [];
+    foreach (['auto', 'jobb', 'epost'] as $n) {
+        if (($v = $verdi('b2b_bryter_' . $n)) !== null) $nye[$n] = $v;
+    }
+    if ($nye) amendo_b2b_sett_brytere($nye);
+    if (($v = $verdi('b2b_passordlenker')) !== null) update_option('amendo_b2b_passordlenker', $v ? '1' : '', true);
+});
+
 add_action('admin_post_amendo_b2b_auto', function() {
     if (!current_user_can(amendo_settings_kapabilitet())) wp_die('Ingen tilgang', 403);
     check_admin_referer('amendo_b2b_auto');
@@ -700,15 +752,11 @@ add_action('admin_post_amendo_b2b_auto', function() {
     $handling = isset($p['b2b_fjern']) ? 'fjern' : sanitize_key((string) ($p['b2b_auto'] ?? ''));
     $svar = 'ukjent';
     if ($handling === 'lagre') {
-        $jobb_for = amendo_b2b_bryter('jobb');
-        foreach (['auto', 'jobb', 'epost'] as $b) update_option('amendo_b2b_' . $b, !empty($p['b2b_bryter_' . $b]) ? '1' : '', false);
-        if (amendo_b2b_bryter('jobb') && !$jobb_for) {
-            // Ny grunnlinje: bare kunder som opprettes i Tellix fra nå av.
-            delete_option('amendo_b2b_tellix_kjente');
-            wp_clear_scheduled_hook('amendo_b2b_tellix_jobb');
-            wp_schedule_event(time() + 60, 'hourly', 'amendo_b2b_tellix_jobb');
-        }
-        if (!amendo_b2b_bryter('jobb')) wp_clear_scheduled_hook('amendo_b2b_tellix_jobb');
+        amendo_b2b_sett_brytere([
+            'auto'  => !empty($p['b2b_bryter_auto']),
+            'jobb'  => !empty($p['b2b_bryter_jobb']),
+            'epost' => !empty($p['b2b_bryter_epost']),
+        ]);
         update_option('amendo_b2b_velkomst', [
             'emne'  => sanitize_text_field((string) ($p['b2b_velkomst_emne'] ?? '')),
             'tekst' => sanitize_textarea_field((string) ($p['b2b_velkomst_tekst'] ?? '')),
@@ -774,7 +822,7 @@ function amendo_b2b_passordlenker_kort() {
             <span class="field-help">På: «Glemt passord» og velkomst-e-posten lenker til <?php echo esc_html($frontend !== '' ? untrailingslashit($frontend) . '/sett-passord' : '<Frontend-URL>/sett-passord'); ?>, og lenkene gjelder i 7 dager. ⚠ Fronten må ha den siden.
             Av: WordPress sin egen lenke (wp-login.php) og ett døgn, som i vanlig WordPress.
             <?php if ($frontend === ''): ?>Frontend-URL er tom, så bryteren gjelder ikke nå: lenkene går til WooCommerce sin «Velg passord» under Min konto.<?php endif; ?></span></p>
-        <p class="b2b-knapper"><button type="submit" form="amendo-b2b-passordlenker" class="amendo-btn-secondary">Lagre</button></p>
+        <p class="b2b-knapper"><button type="submit" form="amendo-b2b-passordlenker" class="amendo-btn-secondary b2b-lagre">Lagre</button></p>
     </div>
     <?php
 }
@@ -878,7 +926,7 @@ function amendo_b2b_tellix_bedrifter_kort() {
             <p class="field-help">{butikk} = butikknavnet, {firma} = firmanavnet. Tomt felt = teksten i feltet. Knappen med lenken kommer etter teksten.</p></div>
         <div class="amendo-field"><label for="b2b_velkomst_knapp">Knapp</label>
             <input type="text" id="b2b_velkomst_knapp" form="amendo-b2b-auto" name="b2b_velkomst_knapp" value="<?php echo esc_attr((string) ($lagret['knapp'] ?? '')); ?>" placeholder="<?php echo esc_attr(AMENDO_B2B_VELKOMST_STANDARD['knapp']); ?>"></div>
-        <p class="b2b-knapper"><button type="submit" form="amendo-b2b-auto" name="b2b_auto" value="lagre" class="amendo-btn-secondary">Lagre</button></p>
+        <p class="b2b-knapper"><button type="submit" form="amendo-b2b-auto" name="b2b_auto" value="lagre" class="amendo-btn-secondary b2b-lagre">Lagre</button></p>
 
         <h3>Send invitasjon til eksisterende bedrifter</h3>
         <p class="field-help">Tellix-kunder med org.nr som ikke er koblet her ennå. Tørrkjør først: ingenting endres. Så <?php echo (int) AMENDO_B2B_INVITER_PER_RUNDE; ?> om gangen.</p>

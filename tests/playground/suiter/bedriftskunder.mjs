@@ -281,14 +281,18 @@ sjekk('1.4.48: kortet: «Bare koble» borte når ingen er igjen, resultatet på 
 await handling({ b2b_auto: 'lagre', b2b_bryter_auto: '1', b2b_bryter_epost: '1' });
 r = await handling({ b2b_auto: 'send', plan: p.nokkel });
 t = await tilstand();
+sjekk('sendt: første runde = 25 (+ T14, alt koblet med «Bare koble»)', svar(r.til) === 'sendt' && Object.keys(t.plan.resultat).length === 26, [r, Object.keys(t.plan.resultat).length]);
+// 1.4.51: T18–T29 gir 27 rader til sammen — over grensen på 25 per runde.
+r = await handling({ b2b_auto: 'send', plan: p.nokkel });
+t = await tilstand();
 p = t.plan;
 m = await m1('ekte@firma.no');
-sjekk('sendt: alle 15 behandlet (T14 alt koblet med «Bare koble», resten i én runde)', svar(r.til) === 'sendt' && Object.keys(p.resultat).length === 15, [r, p.resultat]);
+sjekk('sendt: alle 27 behandlet etter andre runde', svar(r.til) === 'sendt' && Object.keys(p.resultat).length === 27, [r, Object.keys(p.resultat).length]);
 sjekk('T6: konto, godkjent, koblet, invitert', godkjent(m) && m._tellixCustomerId === 'T6' && m._amendo_invitasjon === 'sendt' && p.resultat.T6 === 'invitert', m);
 m = await m1('av@bk.no');
 sjekk('T14: godkjent og koblet, søknaden borte, ingen e-post', godkjent(m) && m.billing_org_number === '911000014' && m._orgnr_soknad === '' && p.resultat.T14 === 'koblet' && !t.epost.some(e => e.til[0] === 'av@bk.no'), m);
 sjekk('N1: e-posten sendt nå', p.resultat.N1 === 'invitert' && (await m1('ny1@bk.no'))._amendo_invitasjon === 'sendt' && t.epost.some(e => e.til[0] === 'ny1@bk.no'));
-sjekk('4 e-poster til sammen (ny6, ekte, ny1, ola@minebilag)', t.epost.length === 4 && t.epost.some(e => e.til[0] === 'ola@minebilag.com'), t.epost.map(e => e.til[0]));
+sjekk('6 e-poster til sammen (ny6, ekte, ny1, ola@minebilag og 1.4.51: de to personene)', t.epost.length === 6 && t.epost.some(e => e.til[0] === 'ola@minebilag.com'), t.epost.map(e => e.til[0]));
 // 1.4.51: det harde kravet. Ingen konto, ingen e-post — og PERSONENE fikk sin.
 const fa = await meta('faktura@linstow.no', 'invoice@dynea.com', 'fakturamottak@obos.no', 'faktura@storebrand.no',
   'post.faktura@veidekke.no', 'faktura-mottak@skanska.no', 'e-faktura@nordea.no', 'økonomi@aker.no',

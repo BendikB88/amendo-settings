@@ -509,3 +509,5 @@
 .ks-plan h3, .ks-konto h3 { margin: 0 0 8px; font-size: 14px; }
 .ks-konto { border-top: 1px solid #e5e7eb; padding-top: 12px; margin-top: 12px; }
 .ks-sist { background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 8px 12px; font-size: 13px; }
+/* B2B: ulagrede endringer i et kort (1.4.51) */
+.b2b-ulagret { display: inline-block; margin: 0 0 10px; padding: 4px 10px; border-radius: 6px; background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; font-size: 12px; font-weight: 600; }
