@@ -161,12 +161,14 @@ function amendo_kg_rabatt_tekst(?array $g) {
 /**
  * {gruppe_id, gruppe_navn, nettbutikk, helsebygget}. Rabatten fra Tellix havner
  * i feltet «Hvor gjelder rabatten» sier — aldri begge.
+ * $grupper (1.4.50): en gitt rabattliste i stedet for Tellix — rabatt/telefon
+ * sender kopien når Tellix ikke svarte innen fristen. Uten: som før.
  */
-function amendo_tellix_svar($gruppe_id) {
+function amendo_tellix_svar($gruppe_id, ?array $grupper = null) {
     $tom = ['gruppe_id' => null, 'gruppe_navn' => null, 'nettbutikk' => null, 'helsebygget' => null];
     $gruppe_id = (int) $gruppe_id;
     if ($gruppe_id <= 0 || !amendo_tellix_tilgjengelig()) return $tom;
-    $g = amendo_tellix_grupper()[$gruppe_id] ?? null;
+    $g = ($grupper ?? amendo_tellix_grupper())[$gruppe_id] ?? null;
     $gjelder = amendo_kg_innstilling($gruppe_id)['gjelder'];
     return [
         'gruppe_id'   => $gruppe_id,

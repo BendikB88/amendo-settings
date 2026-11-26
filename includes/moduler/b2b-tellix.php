@@ -160,6 +160,8 @@ function amendo_tellix_grupper() {
     $svar = [];
     if (!amendo_tellix_tilgjengelig()) return $svar;
     $lest = amendo_tellix_grupper_les();
+    // 1.4.50: begge teller som feil for fristen i rabatt/telefon.
+    if (!$lest) amendo_tellix_frist_feil();
     if ($lest === null) return $svar = amendo_tellix_grupper_kopi('oppslaget feilet');
     if (!$lest)         return $svar = amendo_tellix_grupper_kopi('tomt svar');
     amendo_tellix_grupper_lagre($lest);
@@ -177,6 +179,7 @@ function amendo_tellix_grupper_les() {
         $raa = call_user_func([AMENDO_TELLIX_KLASSE, 'get_tellix_discounts']);
     } catch (Throwable $e) {
         amendo_tellix_logg('get_tellix_discounts feilet (' . get_class($e) . ')');
+        amendo_tellix_frist_feil();
         return null;
     }
     if (!is_array($raa) || !$raa) return [];
@@ -466,10 +469,12 @@ function amendo_tellix_liste_hent($tving = false) {
             $r = call_user_func(['Amendo\\TellixAPI', 'call_API'], 'v2/customer/list', ['offset' => $offset, 'limit' => $side], 'GET');
         } catch (Throwable $e) {
             amendo_tellix_logg('kundelista: Tellix feilet (' . get_class($e) . ') — beholder forrige kopi');
+            amendo_tellix_frist_feil();
             return false;
         }
         if (!is_object($r) || !isset($r->customers) || !is_array($r->customers)) {
             amendo_tellix_logg('kundelista: uventet svar fra Tellix på side ' . ($i + 1) . ' — beholder forrige kopi');
+            amendo_tellix_frist_feil();
             return false;
         }
         if (!$r->customers) break;
@@ -597,10 +602,33 @@ function amendo_tellix_finn(array $s) {
  * Finnes ikke kunden i Tellix, eller er telefonnummeret tvetydig (1.4.20),
  * gjelder `_tellixGroupId` på brukeren hvis den er over 0 (1.4.15), og
  * ingenting skrives.
+ *
+ * $skriv (1.4.50): false = samme oppslag og samme svar, men ingenting skrives
+ * på brukeren. Bare Kundesjekk (b2b-kundesjekk.php) sender false; alle andre
+ * kaller uten, og får nøyaktig det samme som før.
  */
-function amendo_tellix_oppdater_bruker($bruker_id) {
+function amendo_tellix_oppdater_bruker($bruker_id, $skriv = true) {
+    $p = amendo_tellix_bruker_plan($bruker_id);
+    if (!$p) return null;
+    if ($skriv) amendo_tellix_bruker_skriv($bruker_id, $p);
+    return $p['gruppe'];
+}
+
+/** Skriver planen fra amendo_tellix_bruker_plan() på brukeren, i samme rekkefølge som før. */
+function amendo_tellix_bruker_skriv($bruker_id, array $p) {
+    foreach ($p['meta'] as $nokkel => $verdi) update_user_meta((int) $bruker_id, $nokkel, $verdi);
+}
+
+/**
+ * Oppslaget i amendo_tellix_oppdater_bruker(), uten å skrive (1.4.50):
+ * ['gruppe' => int, 'meta' => [nøkkel => verdi som skal skrives]], eller null
+ * for ukjent bruker. Delt ut så rabatt/kunde kan la være å skrive når Tellix
+ * ikke svarte innen fristen — se «Tidsgrense for rabatt/telefon og rabatt/kunde».
+ */
+function amendo_tellix_bruker_plan($bruker_id) {
     $u = get_userdata((int) $bruker_id);
     if (!$u) return null;
+    $meta = [];
     $treff = amendo_tellix_finn([
         'id'        => (string) get_user_meta($u->ID, '_tellixCustomerId', true),
         'uuid'      => (string) get_user_meta($u->ID, '_tellixCustomerUuId', true),
@@ -612,15 +640,16 @@ function amendo_tellix_oppdater_bruker($bruker_id) {
     ]);
     if ($treff && $treff['kunde']) {
         $k = $treff['kunde'];
-        if ($k['id'] !== '') update_user_meta($u->ID, '_tellixCustomerId', $k['id']);
-        if ($k['uuid'] !== '') update_user_meta($u->ID, '_tellixCustomerUuId', $k['uuid']);
+        if ($k['id'] !== '') $meta['_tellixCustomerId'] = $k['id'];
+        if ($k['uuid'] !== '') $meta['_tellixCustomerUuId'] = $k['uuid'];
         if ($k['gruppe_id'] !== null && ($treff['via'] === 'kobling' || $k['gruppe_id'] > 0)) {
-            update_user_meta($u->ID, '_tellixGroupId', (string) $k['gruppe_id']);
-            return $k['gruppe_id'];
+            $meta['_tellixGroupId'] = (string) $k['gruppe_id'];
+            return ['gruppe' => $k['gruppe_id'], 'meta' => $meta];
         }
     }
+    // Her skrives aldri _tellixGroupId, så den lagrede kan leses før skrivingen.
     $lagret = get_user_meta($u->ID, '_tellixGroupId', true);
-    return is_numeric($lagret) && (int) $lagret > 0 ? (int) $lagret : 0;
+    return ['gruppe' => is_numeric($lagret) && (int) $lagret > 0 ? (int) $lagret : 0, 'meta' => $meta];
 }
 
 /**
@@ -729,12 +758,27 @@ function amendo_tellix_rest_kunde(WP_REST_Request $req) {
     if ($feil) return $feil;
     $id = (int) $req['user_id'];
     if (!get_userdata($id)) return amendo_tellix_svar(0) + ['tellix_koblet' => false, 'faktura' => false];
-    $gruppe = amendo_tellix_oppdater_bruker($id);
+    // 1.4.50: har kontoen en gruppe vi kan svare med, får Tellix en tidsgrense
+    // — se «Tidsgrense for rabatt/telefon og rabatt/kunde» under. Ellers som før.
+    $lagret = amendo_tellix_kunde_lagret($id);
+    if ($lagret) amendo_tellix_frist_start(amendo_tellix_tlf_tidsgrense());
+    // Oppslaget først uten skriving: kom ikke Tellix-svaret i tide, skal det
+    // som ble funnet (i en gammel kopi, eller ingenting) ikke skrives.
+    $plan = amendo_tellix_bruker_plan($id);
+    if ($lagret && amendo_tellix_frist_brutt()) {
+        amendo_tellix_frist_stopp();
+        return amendo_tellix_kunde_fra_lagret($id, $lagret);
+    }
+    amendo_tellix_bruker_skriv($id, $plan);
+    $gruppe = $plan['gruppe'];
     // 1.4.29: automatisk godkjenning fra Tellix (b2b-tellix-bedrifter.php, bare
     // når B2B er på og bryteren står på). Før faktura, som avhenger av den.
     do_action('amendo_tellix_kunde_oppslag', $id);
+    // ⚠ Satsene før fristen stoppes — rabattlista kan selv spørre Tellix.
+    $satser = amendo_tellix_svar($gruppe);
+    if ($lagret && amendo_tellix_frist_stopp()) return amendo_tellix_kunde_fra_lagret($id, $lagret);
     // 1.4.24: etter oppslaget, så en kunde som ble koblet av det, teller.
-    return amendo_tellix_svar($gruppe) + [
+    return $satser + [
         'tellix_koblet' => amendo_tellix_koblet($id),
         // 1.4.27 — se amendo_faktura_for_bruker().
         'faktura'       => amendo_faktura_for_bruker($id, $gruppe)['faktura'],
@@ -853,6 +897,188 @@ function amendo_tellix_koblet($bruker_id) {
     return $uuid !== '' && $uuid !== '0';
 }
 
+/*
+ * ── Tidsgrense for rabatt/telefon og rabatt/kunde (1.4.50) ────────────────
+ *
+ * ⚠⚠ HELSEBYGGET-INNLOGGINGEN GIR OPP ETTER 8 SEKUNDER. På garcon.no
+ * 25.11.2026 brukte rabatt/telefon over 8 s mot Tellix på morgenens første
+ * kall: kopien av kundelista var eldre enn 5 minutter, og hele lista hentes
+ * da på nytt (flere sider), i tillegg til rabattlista når amendo-cores
+ * transient er tom. Kunden kom ikke inn.
+ *
+ * Nå får Tellix en samlet frist (AMENDO_TELLIX_TLF_TIDSGRENSE, 3 s) for
+ * alt ruten gjør mot Tellix. amendo-core kaller Tellix med wp_remote_get/
+ * wp_remote_post, så fristen settes på HTTP-kallene: `timeout` krympes til
+ * tiden som er igjen, og etter fristen går ingen nye kall ut. Svarer ikke
+ * Tellix innen fristen, eller feiler kallet, svarer ruten fra det vi har
+ * lagret, merket `kilde: "lagret"`:
+ *   - kontoen SMS-innloggingen går til (amendo_tellix_otp_konto(): dummy-
+ *     e-posten først, så første `_amendo_otp_match` — som send_otp),
+ *   - dens `_tellixGroupId`,
+ *   - satsene fra den siste kjente gode rabattlista (amendo_tellix_grupper_kopi),
+ *   - navn og e-post fra vår kopi av Tellix-lista, ellers null.
+ * Og en engangsjobb henter lista og rabattene på nytt i bakgrunnen, så
+ * neste kall har en fersk kopi.
+ *
+ * ⚠⚠ HAR VI INGENTING LAGRET, ER RUTEN SOM FØR — også uten fristen. «Lagret»
+ * betyr: kontoen finnes, har gruppe over 0, og gruppen står i kopien av
+ * rabattlista. Ellers har vi ingenting å svare med, og en ny kunde som
+ * bare Tellix kjenner, skal heller vente på Tellix enn å få «ingen gruppe».
+ *
+ * ⚠ Fristen gjelder BARE i rabatt/telefon og rabatt/kunde, og bare mens
+ * ruten spør Tellix. Alle andre kall (jobbene, admin, Kundesjekk) er som før.
+ * Et kall som brytes, endrer aldri kopien: kundelista lagres bare når alle
+ * sidene er hentet.
+ *
+ * ── rabatt/kunde (1.4.50) ──
+ * Kalles ved hver innlogging og brukte opptil 5 s (WordPress sin `timeout`)
+ * per Tellix-kall. Samme frist og samme regel: har kontoen `_tellixGroupId`
+ * > 0 og står gruppen i rabattkopien, gjelder fristen, og ved tidsavbrudd
+ * eller feil er svaret
+ *     satsene for kontoens gruppe fra kopien + tellix_koblet + faktura
+ *     (som ellers, fra kontoen og vår kopi av lista) + kilde: "lagret",
+ * og bakgrunnsjobben settes i kø. Svaret har da ALLTID gruppen og satsen,
+ * aldri «ingen gruppe».
+ * ⚠⚠ Oppslaget gjøres først uten skriving (amendo_tellix_bruker_plan). Er
+ * fristen brutt eller har Tellix feilet når det er ferdig, skrives INGENTING
+ * på kontoen — det som ble funnet, kommer da fra en gammel kopi av lista (en
+ * koblet kunde der kan ha gruppe 0, og da ville neste innlogging ikke hatt
+ * noe lagret). Kom lista i tide, skrives den som før, og bare rabattlista kan
+ * gi tidsavbrudd etterpå; da svares det med gruppen kontoen har ETTER
+ * skrivingen hvis den er > 0 og i kopien, ellers den fra før.
+ * Ingenting lagret = som før, uten frist: Tellix er sannheten, også 0 for en
+ * koblet kunde når Tellix faktisk svarer det.
+ */
+const AMENDO_TELLIX_TLF_TIDSGRENSE = 3;
+const AMENDO_TELLIX_TLF_JOBB       = 'amendo_tellix_tlf_bakgrunn';
+
+/** Sekunder Tellix får i rabatt/telefon (filteret for testene), 0,5–7. */
+function amendo_tellix_tlf_tidsgrense() {
+    return max(0.5, min(7.0, (float) apply_filters('amendo_tellix_tlf_tidsgrense', AMENDO_TELLIX_TLF_TIDSGRENSE)));
+}
+
+/**
+ * Kontoen SMS-innloggingen logger inn på med nummeret (+47XXXXXXXX), eller 0:
+ * som send_otp i woocommerce-tellix-menu — «+47XXXXXXXX@dummy.com» først,
+ * ellers den første med `_amendo_otp_match` = nummeret (sortert på
+ * brukernavn). Brukes også av Kundesjekk.
+ */
+function amendo_tellix_otp_konto($nr) {
+    if ($nr === '') return 0;
+    $u = get_user_by('email', $nr . '@dummy.com');
+    if ($u) return (int) $u->ID;
+    $q = new WP_User_Query(['meta_key' => '_amendo_otp_match', 'meta_value' => $nr, 'meta_compare' => '=']);
+    $r = $q->get_results();
+    return $r ? (int) $r[0]->ID : 0;
+}
+
+/** ['bruker' => id, 'gruppe' => id] når vi kan svare uten Tellix, ellers null. Ingen Tellix-kall. */
+function amendo_tellix_tlf_lagret($tlf) {
+    $id = amendo_tellix_otp_konto($tlf);
+    return $id ? amendo_tellix_kunde_lagret($id) : null;
+}
+
+/** Samme for én konto: `_tellixGroupId` > 0 og gruppen i rabattkopien. Ingen Tellix-kall. */
+function amendo_tellix_kunde_lagret($id) {
+    $g = get_user_meta((int) $id, '_tellixGroupId', true);
+    if (!is_numeric($g) || (int) $g <= 0) return null;
+    $kopi = amendo_tellix_kopi_les()['grupper'];
+    if (!isset($kopi[(int) $g]) && !isset($kopi[(string) (int) $g])) return null;
+    return ['bruker' => (int) $id, 'gruppe' => (int) $g];
+}
+
+/** Starter fristen: alle HTTP-kall herfra til amendo_tellix_frist_stopp() må bli ferdige innen $sek. */
+function amendo_tellix_frist_start($sek) {
+    $GLOBALS['amendo_tellix_frist'] = ['slutt' => microtime(true) + (float) $sek, 'feil' => false];
+}
+
+/** Et kall mot Tellix feilet mens fristen gjelder. Gjør ingenting ellers. */
+function amendo_tellix_frist_feil() {
+    if (!empty($GLOBALS['amendo_tellix_frist'])) $GLOBALS['amendo_tellix_frist']['feil'] = true;
+}
+
+/** Uten å stoppe: har Tellix feilet eller brukt hele fristen? false uten frist. */
+function amendo_tellix_frist_brutt() {
+    $f = $GLOBALS['amendo_tellix_frist'] ?? null;
+    return $f ? ($f['feil'] || microtime(true) >= $f['slutt']) : false;
+}
+
+/** Stopper fristen. true = Tellix feilet eller brukte hele fristen. */
+function amendo_tellix_frist_stopp() {
+    $f = $GLOBALS['amendo_tellix_frist'] ?? null;
+    unset($GLOBALS['amendo_tellix_frist']);
+    return $f ? ($f['feil'] || microtime(true) >= $f['slutt']) : false;
+}
+
+// Fristen på HTTP-kallene. Uten aktiv frist: ingen endring.
+add_filter('http_request_args', function($args) {
+    $f = $GLOBALS['amendo_tellix_frist'] ?? null;
+    if (!$f || !is_array($args)) return $args;
+    $igjen = $f['slutt'] - microtime(true);
+    $args['timeout'] = max(0.1, min((float) ($args['timeout'] ?? 5), $igjen));
+    return $args;
+}, PHP_INT_MAX);
+
+add_filter('pre_http_request', function($pre) {
+    $f = $GLOBALS['amendo_tellix_frist'] ?? null;
+    if ($pre !== false || !$f || microtime(true) < $f['slutt']) return $pre;
+    amendo_tellix_frist_feil();
+    return new WP_Error('http_request_failed', 'Tidsgrensen for Tellix er nådd.');
+}, 1);
+
+add_action('http_api_debug', function($svar) {
+    if (empty($GLOBALS['amendo_tellix_frist'])) return;
+    if (is_wp_error($svar) || (int) wp_remote_retrieve_response_code($svar) >= 500) amendo_tellix_frist_feil();
+}, 10, 1);
+
+/**
+ * Svaret fra det lagrede (se toppen av delen), og bakgrunnsjobben.
+ * Navn og e-post kommer, som ellers, fra Tellix-kunden — her fra vår kopi av
+ * lista, aldri fra WordPress-brukeren.
+ */
+function amendo_tellix_tlf_fra_lagret($tlf, array $lagret) {
+    $kunde = null;
+    $data = amendo_tellix_liste_les();
+    if ($data) {
+        $t = amendo_tellix_let($data['kunder'], ['telefoner' => [$tlf], 'helsebygget_foran' => true]);
+        $kunde = $t ? $t['kunde'] : null;
+    }
+    amendo_tellix_bakgrunn('rabatt/telefon');
+    $grupper = amendo_tellix_grupper_kopi('rabatt/telefon etter tidsavbrudd');
+    return ['telefon' => $tlf] + amendo_tellix_svar($lagret['gruppe'], $grupper) + amendo_tellix_kontakt($kunde) + ['kilde' => 'lagret'];
+}
+
+/** Bakgrunnsjobben i kø (én om gangen) og én logglinje uten kundedata. */
+function amendo_tellix_bakgrunn($rute) {
+    if (!wp_next_scheduled(AMENDO_TELLIX_TLF_JOBB)) wp_schedule_single_event(time(), AMENDO_TELLIX_TLF_JOBB);
+    amendo_tellix_logg($rute . ': Tellix svarte ikke innen ' . amendo_tellix_tlf_tidsgrense() . ' s — svarte fra det lagrede, ny henting i bakgrunnen');
+}
+
+/**
+ * rabatt/kunde fra det lagrede: kontoens gruppe nå hvis den er > 0 og i
+ * kopien (lista kan ha kommet i tide og blitt skrevet), ellers den fra før
+ * kallet. tellix_koblet og faktura som ellers — de leser bare kontoen og vår
+ * kopi av lista.
+ */
+function amendo_tellix_kunde_fra_lagret($id, array $lagret) {
+    $naa = amendo_tellix_kunde_lagret($id);
+    $gruppe = $naa ? $naa['gruppe'] : $lagret['gruppe'];
+    amendo_tellix_bakgrunn('rabatt/kunde');
+    $grupper = amendo_tellix_grupper_kopi('rabatt/kunde etter tidsavbrudd');
+    return amendo_tellix_svar($gruppe, $grupper) + [
+        'tellix_koblet' => amendo_tellix_koblet($id),
+        'faktura'       => amendo_faktura_for_bruker($id, $gruppe)['faktura'],
+        'kilde'         => 'lagret',
+    ];
+}
+
+// Bakgrunnsjobben: hele kundelista (uten å vente på låsen — det var dette
+// kallet som nettopp ble brutt, og låsen står da i 30 s) og rabattlista.
+add_action(AMENDO_TELLIX_TLF_JOBB, function() {
+    amendo_tellix_liste_hent(true);
+    amendo_tellix_grupper_frisk('etter tidsavbrudd i rabatt/telefon eller rabatt/kunde');
+});
+
 function amendo_tellix_rest_telefon(WP_REST_Request $req) {
     $tlf = amendo_tellix_telefon($req->get_param('nr'));
     if ($tlf === '') {
@@ -874,6 +1100,10 @@ function amendo_tellix_rest_telefon(WP_REST_Request $req) {
 
     $feil = amendo_kg_klar_eller_feil();
     if ($feil) return $feil;
+    // 1.4.50: har vi noe lagret å svare med, får Tellix en tidsgrense — se
+    // «Tidsgrense for rabatt/telefon» over. Uten noe lagret: som før.
+    $lagret = amendo_tellix_tlf_lagret($tlf);
+    if ($lagret) amendo_tellix_frist_start(amendo_tellix_tlf_tidsgrense());
     // Tellix først. Finner ikke Tellix nummeret, eller har kunden ingen
     // gruppe: WordPress-brukerne med samme nummer (se amendo_tellix_gruppe_fra_wp).
     // Flere Tellix-kunder med nummeret og ulike grupper (1.4.20): Helsebygget-
@@ -882,6 +1112,10 @@ function amendo_tellix_rest_telefon(WP_REST_Request $req) {
     $kunde = $treff ? $treff['kunde'] : null;
     if ($treff && $treff['via'] === 'tvetydig') $gruppe = 0;
     else $gruppe = $kunde && $kunde['gruppe_id'] > 0 ? $kunde['gruppe_id'] : amendo_tellix_gruppe_fra_wp($tlf);
+    // ⚠ Satsene hentes FØR fristen stoppes: amendo_tellix_svar() kan selv
+    // spørre Tellix (rabattlista), og det kallet skal også ha grensen.
+    $svar = amendo_tellix_svar($gruppe);
+    if ($lagret && amendo_tellix_frist_stopp()) return amendo_tellix_tlf_fra_lagret($tlf, $lagret);
     // ⚠⚠ FORUTSETNING for fornavn, etternavn og epost (1.4.16): ruten kalles
     // BARE fra frontendens server, etter at kunden har bekreftet nummeret med
     // en SMS-kode (Helsebygget-innloggingen). Da er det kundens egne
@@ -889,8 +1123,9 @@ function amendo_tellix_rest_telefon(WP_REST_Request $req) {
     // den vet ikke selv om koden er bekreftet — kalles den fra et annet sted,
     // er den et oppslag av navn og e-post på telefonnummer. Ikke gjør det.
     // Verdiene kommer fra Tellix-kunden, aldri fra WordPress-brukeren; null
-    // når Tellix ikke har kunden.
-    return ['telefon' => $tlf] + amendo_tellix_svar($gruppe) + amendo_tellix_kontakt($kunde);
+    // når Tellix ikke har kunden. Svaret fra det lagrede: fra vår kopi av
+    // Tellix-lista, se amendo_tellix_tlf_fra_lagret().
+    return ['telefon' => $tlf] + $svar + amendo_tellix_kontakt($kunde);
 }
 
 // ── Til tabellen i B2B → Kundegrupper (b2b-kundegrupper.php) ───────────────────────────────────────────────

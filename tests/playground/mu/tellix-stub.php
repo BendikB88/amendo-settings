@@ -27,6 +27,8 @@ if (get_option('amendo_test_tellix') === '1' && !class_exists(__NAMESPACE__ . '\
         public static function get_tellix_discounts() {
             // 1.4.45: Tellix nede midt i et rabattoppslag.
             if (get_option('amendo_test_tellix_rabattkast') === '1') throw new \RuntimeException('Tellix nede');
+            // 1.4.50: som amendo-core når HTTP-kallet feiler — ingen grupper.
+            if (!tellix_http('discounts')) return [];
             $ut = [];
             foreach (self::grupper() as $g) {
                 if (isset($g['active']) && !$g['active']) continue;
@@ -65,6 +67,41 @@ if (get_option('amendo_test_tellix') === '1' && !class_exists(__NAMESPACE__ . '\
     }
 }
 
+/**
+ * 1.4.50: Tellix over HTTP, slik amendo-core snakker med den (wp_remote_get/
+ * wp_remote_post med WordPress sin `timeout`). Bare når
+ * amendo_test_tellix_http = '1'; ellers svarer stubben som før, uten HTTP.
+ * Kallet går til https://tellix.test/<sti> og besvares under:
+ *   amendo_test_tellix_http_sov  = sekunder Tellix bruker per kall. Er det mer
+ *                                  enn `timeout`, sover vi `timeout` og svarer
+ *                                  med cURL-feil 28, som WordPress gjør.
+ *   amendo_test_tellix_http_nede = '1': tilkoblingen feiler med en gang.
+ * Hvert kall logges i amendo_test_tellix_http_logg (sti, timeout, sov).
+ * true = Tellix svarte.
+ */
+function tellix_http($sti) {
+    if (get_option('amendo_test_tellix_http') !== '1') return true;
+    $r = wp_remote_get('https://tellix.test/' . $sti);
+    return !is_wp_error($r) && (int) wp_remote_retrieve_response_code($r) === 200;
+}
+
+add_filter('pre_http_request', function($pre, $args, $url) {
+    if ($pre !== false || parse_url($url, PHP_URL_HOST) !== 'tellix.test') return $pre;
+    $timeout = (float) ($args['timeout'] ?? 5);
+    $sov = (float) get_option('amendo_test_tellix_http_sov', 0);
+    $nede = get_option('amendo_test_tellix_http_nede') === '1';
+    $logg = get_option('amendo_test_tellix_http_logg', []);
+    $logg[] = ['sti' => (string) parse_url($url, PHP_URL_PATH), 'timeout' => $timeout, 'sov' => $nede ? 0 : min($sov, $timeout)];
+    update_option('amendo_test_tellix_http_logg', $logg, false);
+    if ($nede) return new \WP_Error('http_request_failed', 'cURL error 7: Failed to connect to tellix.test');
+    if ($sov > $timeout) {
+        usleep((int) ($timeout * 1000000));
+        return new \WP_Error('http_request_failed', 'cURL error 28: Operation timed out after ' . (int) ($timeout * 1000) . ' milliseconds');
+    }
+    if ($sov > 0) usleep((int) ($sov * 1000000));
+    return ['headers' => [], 'body' => '{}', 'response' => ['code' => 200, 'message' => 'OK'], 'cookies' => [], 'filename' => null];
+}, 10, 3);
+
 // Sidestørrelsen for vår egen kopi av kundelista (b2b-tellix.php), så testene
 // kan sjekke at alle sider hentes.
 add_filter('amendo_tellix_side', function($n) {
@@ -83,6 +120,8 @@ if (get_option('amendo_test_tellix') === '1' && !class_exists(__NAMESPACE__ . '\
     class TellixAPI {
         public static function call_API($endpoint, $data, $method, $dept = 1, $creds = null) {
             if ($endpoint !== 'v2/customer/list') return null;
+            // 1.4.50: som amendo-core — json_decode av en tom kropp = null.
+            if (!tellix_http($endpoint)) return null;
             $kall = (int) get_option('amendo_test_tellix_api_kall', 0) + 1;
             update_option('amendo_test_tellix_api_kall', $kall, false);
             $offsets = get_option('amendo_test_tellix_api_offsets', []);

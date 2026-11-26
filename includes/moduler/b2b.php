@@ -2,7 +2,9 @@
 /**
  * Modulen B2B. Lastes BARE når modulen er på — se includes/moduler.php.
  *
- * Fanen 🏢 B2B har tre underfaner. Bedrifter:
+ * Fanen 🏢 B2B har underfanene Bedrifter, Kundesjekk (1.4.50, b2b-kundesjekk.php:
+ * alt som avgjør om en bedrift får bestilt, med rettinger som vises før de
+ * lagres), Kundegrupper og Helsebygget. Bedrifter:
  *
  * 1. SØKNADER. `/bedrift/registrer` i frontenden lager en kunde med
  *        _orgnr_soknad   org.nummeret slik kunden oppga det
@@ -322,6 +324,7 @@ add_action('amendo_admin_paneler', function() {
         <?php // Underfaner. Alt står i hovedskjemaet; admin.js viser én om gangen. ?>
         <div class="amendo-undernav" role="tablist">
             <button type="button" class="amendo-undertab active" data-under="bedrifter">Bedrifter</button>
+            <button type="button" class="amendo-undertab" data-under="kundesjekk">Kundesjekk</button>
             <button type="button" class="amendo-undertab" data-under="kundegrupper">Kundegrupper</button>
             <?php if (function_exists('amendo_hb_kort')): ?>
             <button type="button" class="amendo-undertab" data-under="helsebygget">Helsebygget</button>
@@ -426,6 +429,10 @@ add_action('amendo_admin_paneler', function() {
 
         </div>
 
+        <div class="amendo-underpanel" data-under-panel="kundesjekk">
+            <?php amendo_ks_kort(); // 1.4.50 ?>
+        </div>
+
         <div class="amendo-underpanel" data-under-panel="kundegrupper">
             <?php amendo_kg_kort(); ?>
         </div>
@@ -449,3 +456,5 @@ require_once __DIR__ . '/b2b-kundegrupper.php';
 require_once __DIR__ . '/b2b-orgnr-ordre.php';
 require_once __DIR__ . '/b2b-faktura-kasse.php'; // 1.4.43, bare uten Frontend-URL
 require_once __DIR__ . '/b2b-helsesjekk.php';    // 1.4.48
+require_once __DIR__ . '/b2b-kundesjekk.php';    // 1.4.50
+require_once __DIR__ . '/b2b-kolleger.php';      // 1.4.50: GET /b2b/kolleger/{id}
