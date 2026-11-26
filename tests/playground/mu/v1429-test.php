@@ -16,6 +16,14 @@ add_filter('pre_wp_mail', function($svar, $a) {
     return true;
 }, 10, 2);
 
+// 1.4.51: suiten prøver at lokaldel-lista kan utvides med filteret. Verdiene
+// står komma-separert i amendo_test_fakturarobot_lokaldeler (tom = urørt).
+add_filter('amendo_b2b_fakturarobot_lokaldeler', function($navn) {
+    $ekstra = (string) get_option('amendo_test_fakturarobot_lokaldeler', '');
+    foreach (array_filter(array_map('trim', explode(',', $ekstra))) as $e) $navn[] = $e;
+    return $navn;
+});
+
 // Jobben skal bare kjøre når suiten kaller den (/v1429-jobb), aldri fra WP-cron
 // midt i testene: planlagt, men om 30 dager.
 add_filter('schedule_event', function($e) {

@@ -61,6 +61,22 @@ const KUNDER = [
   k('T15', 'Faktura@EBILAG.com', '911000015', 'Robot En AS'),
   k('T16', 'inn@mottak.basware.com', '911000016', 'Robot To AS'),
   k('T17', 'ola@minebilag.com', '911000017', 'Ligner AS'),
+  // 1.4.51: fakturaADRESSER paa eget domene. De tre foerste er Garcon sine
+  // egne tilfeller; resten er kantene matchingen skal treffe og IKKE treffe.
+  k('T18', 'faktura@linstow.no', '911000018', 'Linstow AS'),
+  k('T19', 'invoice@dynea.com', '911000019', 'Dynea AS'),
+  k('T20', 'fakturamottak@obos.no', '911000020', 'OBOS AS'),
+  k('T21', 'FAKTURA@Storebrand.no', '911000021', 'Store Bokstaver AS'),
+  k('T22', 'post.faktura@veidekke.no', '911000022', 'Punktum Foer AS'),
+  k('T23', 'faktura-mottak@skanska.no', '911000023', 'Bindestrek Etter AS'),
+  k('T24', 'e-faktura@nordea.no', '911000024', 'Bindestrek Foer AS'),
+  k('T25', 'ØKONOMI@aker.no', '911000025', 'Okonomi Store AS'),
+  k('T26', 'okonomi@equinor.no', '911000026', 'Okonomi AS'),
+  k('T27', 'regnskap@telenor.no', '911000027', 'Regnskap AS'),
+  // ⚠ En PERSON med faktura i tittelen skal fortsatt faa kontoen sin:
+  // matchingen gaar paa hele ledd, ikke paa delstreng.
+  k('T28', 'fakturaansvarlig@hent.no', '911000028', 'Person Ligner AS'),
+  k('T29', 'ole.fakturasjef@backe.no', '911000029', 'Person Ligner To AS'),
 ];
 const TELLIX = { moduler: ['b2b'], tellix: '1', grupper: [{ id: 14, name: 'Bedriftskunder', discountPercent: 10 }], kundegrupper_ny: { 14: { gjelder: 'nettbutikk', b2b: 1, levering: 0 } },
   helsebygget: null, store_groups: null, kundegrupper: null, sov: null, kast: null, api_feil: null, side: null, faktura: null };
@@ -70,7 +86,9 @@ await get('/amendo-test/v1/setup');
 // (som butikkene som kommer fra 1.4.29–1.4.45). Av: suiten passordlenker.
 await opt({ amendo_kasse_secret: SECRET, amendo_frontend_url: 'https://front.example.no', amendo_butikk_navn: 'Testbakeriet', amendo_butikk_logo_mork: 'https://cdn.example.no/logo-mork.png', amendo_test_epost_fang: '1', amendo_b2b_passordlenker: '1' });
 await klargjor({ ...TELLIX, kunder: KUNDER, liste_slett: true, nullstill: true });
-await k1429({ nullstill: true, slett_epost: ['ekte@firma.no', 'ny1@bk.no', 'ny6@bk.no', 'finnes@bk.no', 'ola@minebilag.com', 'faktura@ebilag.com', 'inn@mottak.basware.com'], brukere: [
+await k1429({ nullstill: true, slett_epost: ['ekte@firma.no', 'ny1@bk.no', 'ny6@bk.no', 'finnes@bk.no', 'ola@minebilag.com', 'faktura@ebilag.com', 'inn@mottak.basware.com',
+    'faktura@linstow.no', 'invoice@dynea.com', 'fakturamottak@obos.no', 'faktura@storebrand.no', 'post.faktura@veidekke.no', 'faktura-mottak@skanska.no',
+    'e-faktura@nordea.no', 'økonomi@aker.no', 'okonomi@equinor.no', 'regnskap@telenor.no', 'fakturaansvarlig@hent.no', 'ole.fakturasjef@backe.no'], brukere: [
   { epost: 'bedrift@bk.no' }, { epost: 'privat@bk.no' }, { epost: 'to@bk.no' }, { epost: 'annen@bk.no' }, { epost: 'falsk@bk.no' },
   { epost: 'avvist@bk.no', meta: { _b2b_status: 'avvist' } }, { epost: 'soknad@bk.no' }, { epost: 'login@bk.no', passord: 'Riktig-passord-1' },
   { epost: 'wplogin@bk.no' }, { epost: 'butikk@bk.no', rolle: 'shop_manager' }, { epost: 'kobl@bk.no', meta: { _tellixCustomerId: 'T2' } }, { epost: 'av@bk.no' },
@@ -213,6 +231,16 @@ sjekk('tørrkjørt', svar(r.til) === 'torrkjort' && p.nokkel, r);
 sjekk('uten konto → inviteres; konto uten kobling → kobles; konto herfra uten e-post → sendes', h('T6') === 'inviter' && h('T14') === 'koble' && h('N1') === 'send', [h('T6'), h('T14'), h('N1')]);
 sjekk('manuelt: flere med e-posten, avvist, butikkbruker, koblet annen, annet org.nr, uten e-post', h('T3') === 'manuell:flere_med_epost' && h('T7') === 'manuell:avvist' && h('T11') === 'manuell:butikkbruker' && h('T12') === 'manuell:koblet_annen' && h('T5') === 'manuell:annet_orgnr' && h('T13') === 'manuell:uten_epost', p.kunder);
 sjekk('1.4.48: fakturamottak (ebilag.com med store bokstaver, underdomene av basware.com) → manuelt; minebilag.com inviteres', h('T15') === 'manuell:fakturarobot' && h('T16') === 'manuell:fakturarobot' && h('T17') === 'inviter', [h('T15'), h('T16'), h('T17')]);
+// 1.4.51: Garcon sitt krav — aldri e-post til faktura@. Grunnen er
+// «fakturaadresse», ikke «fakturarobot»: domenet er butikkens eget.
+const FAKTURAADRESSER = ['T18', 'T19', 'T20', 'T21', 'T22', 'T23', 'T24', 'T25', 'T26', 'T27'];
+sjekk('1.4.51: Garcon sine tre — faktura@linstow.no, invoice@dynea.com, fakturamottak@obos.no → manuell:fakturaadresse',
+  ['T18', 'T19', 'T20'].every(id => h(id) === 'manuell:fakturaadresse'), ['T18', 'T19', 'T20'].map(id => h(id)));
+sjekk('1.4.51: store bokstaver, punktum foer, bindestrek etter og foer, økonomi/okonomi/regnskap → manuell:fakturaadresse',
+  ['T21', 'T22', 'T23', 'T24', 'T25', 'T26', 'T27'].every(id => h(id) === 'manuell:fakturaadresse'),
+  ['T21', 'T22', 'T23', 'T24', 'T25', 'T26', 'T27'].map(id => h(id)));
+sjekk('1.4.51: en PERSON med faktura i tittelen inviteres som foer (hele ledd, ikke delstreng)',
+  h('T28') === 'inviter' && h('T29') === 'inviter', [h('T28'), h('T29')]);
 sjekk('ferdige og ikke-bedrifter er ikke med', ['T1', 'T8', 'T9', 'T10', 'N2', 'N6', 'T2', 'N4'].every(id => !p.kunder[id]), Object.keys(p.kunder));
 sjekk('tørrkjøringen endret ingenting', (await m1('ekte@firma.no')) === null && (await m1('av@bk.no'))._b2b_status === 'venter' && t.epost.length === 1);
 r = await handling({ b2b_auto: 'send', plan: 'feil' });
@@ -261,6 +289,23 @@ m = await m1('av@bk.no');
 sjekk('T14: godkjent og koblet, søknaden borte, ingen e-post', godkjent(m) && m.billing_org_number === '911000014' && m._orgnr_soknad === '' && p.resultat.T14 === 'koblet' && !t.epost.some(e => e.til[0] === 'av@bk.no'), m);
 sjekk('N1: e-posten sendt nå', p.resultat.N1 === 'invitert' && (await m1('ny1@bk.no'))._amendo_invitasjon === 'sendt' && t.epost.some(e => e.til[0] === 'ny1@bk.no'));
 sjekk('4 e-poster til sammen (ny6, ekte, ny1, ola@minebilag)', t.epost.length === 4 && t.epost.some(e => e.til[0] === 'ola@minebilag.com'), t.epost.map(e => e.til[0]));
+// 1.4.51: det harde kravet. Ingen konto, ingen e-post — og PERSONENE fikk sin.
+const fa = await meta('faktura@linstow.no', 'invoice@dynea.com', 'fakturamottak@obos.no', 'faktura@storebrand.no',
+  'post.faktura@veidekke.no', 'faktura-mottak@skanska.no', 'e-faktura@nordea.no', 'økonomi@aker.no',
+  'okonomi@equinor.no', 'regnskap@telenor.no');
+sjekk('1.4.51: ingen konto laget for noen av de ti fakturaadressene',
+  Object.values(fa).every(v => v === null), Object.entries(fa).filter(([, v]) => v !== null).map(([e]) => e));
+sjekk('1.4.51: INGEN e-post til en adresse som begynner med faktura@ (eller invoice@, regnskap@, økonomi@)',
+  !t.epost.some(e => /^(faktura|fakturamottak|invoice|regnskap|okonomi|økonomi|e-faktura|post\.faktura)[.-]?/i.test(String(e.til[0]).split('@')[0])),
+  t.epost.map(e => e.til[0]));
+sjekk('1.4.51: alle ti staar i manuell-lista med grunnen fakturaadresse',
+  FAKTURAADRESSER.every(id => t.manuell[id]?.grunn === 'fakturaadresse'),
+  FAKTURAADRESSER.map(id => [id, t.manuell[id]?.grunn]));
+sjekk('1.4.51: personene (fakturaansvarlig@, ole.fakturasjef@) fikk konto og e-post',
+  (await m1('fakturaansvarlig@hent.no')) !== null && (await m1('ole.fakturasjef@backe.no')) !== null
+    && t.epost.some(e => e.til[0] === 'fakturaansvarlig@hent.no') && t.epost.some(e => e.til[0] === 'ole.fakturasjef@backe.no'),
+  { konto28: await m1('fakturaansvarlig@hent.no'), konto29: await m1('ole.fakturasjef@backe.no'), til: t.epost.map(e => e.til[0]) });
+
 sjekk('1.4.48: ingen konto og ingen e-post til fakturamottakene', (await m1('faktura@ebilag.com')) === null && (await m1('inn@mottak.basware.com')) === null && !t.epost.some(e => /@([a-z0-9-]+\.)*(ebilag|basware)\.com$/i.test(e.til[0])) && p.resultat.T15 === 'manuell' && t.manuell.T16?.grunn === 'fakturarobot', { T15: p.resultat.T15, T16: p.resultat.T16, manuell15: t.manuell.T15, manuell16: t.manuell.T16, konto15: await m1('faktura@ebilag.com'), konto16: await m1('inn@mottak.basware.com'), til: t.epost.map(e => e.til[0]) });
 sjekk('de manuelle står på lista', ['T3', 'T4', 'T5', 'T7', 'T11', 'T12', 'T13', 'T15', 'T16', 'N3', 'N5'].every(id => t.manuell[id]), Object.keys(t.manuell));
 r = await handling({ b2b_auto: 'send', plan: p.nokkel });
@@ -305,6 +350,22 @@ await alder('login@bk.no', 2);
 r = await tb({ login: glogin, key: (g?.html.match(/key=([A-Za-z0-9]+)/) || [])[1] });
 sjekk('nøklene gjelder ett døgn igjen (WordPress sin standard): to dager gammel = utløpt', r.ok === false && r.feil === 'expired_key', r);
 sjekk('handlingen finnes ikke', (await handling({ b2b_auto: 'torrkjor' })).finnes === false);
+
+// ── 1.4.51: lista utvides med filteret ──────────────────────────────────────
+console.log('\n1.4.51: amendo_b2b_fakturarobot_lokaldeler');
+await klargjor({ ...TELLIX, kunder: [k('T30', 'kundeservice@gjensidige.no', '911000030', 'Kundeservice AS')], liste_slett: true, nullstill: true });
+await k1429({ nullstill: true, slett_epost: ['kundeservice@gjensidige.no'] });
+await handling({ b2b_auto: 'lagre', b2b_bryter_auto: '1', b2b_bryter_epost: '1' });
+await handling({ b2b_auto: 'torrkjor' });
+p = (await tilstand()).plan || { kunder: {} };
+sjekk('uten filteret: kundeservice@ er ikke paa lista, og inviteres', h('T30') === 'inviter', h('T30'));
+// mu/v1429-test.php legger verdiene i amendo_test_fakturarobot_lokaldeler paa
+// lista gjennom filteret.
+await opt({ amendo_test_fakturarobot_lokaldeler: 'kundeservice' });
+await handling({ b2b_auto: 'torrkjor' });
+p = (await tilstand()).plan || { kunder: {} };
+sjekk('med filteret: samme adresse blir manuell:fakturaadresse', h('T30') === 'manuell:fakturaadresse', h('T30'));
+await opt({ amendo_test_fakturarobot_lokaldeler: null });
 
 await klargjor({ moduler: null, tellix: null, kundegrupper_ny: null, liste_slett: true });
 await k1429({ nullstill: true });

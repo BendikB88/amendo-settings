@@ -76,6 +76,17 @@
  * Fakturamottak i Tellix (ebilag.com, Basware …, se
  * amendo_b2b_er_fakturarobot()) blir manuelle: ingen konto, ingen e-post.
  *
+ * 1.4.51 — fakturaADRESSER på butikkens eget domene blir også manuelle, med
+ * grunnen «Fakturaadresse, ikke en person» (`fakturaadresse`). Domenelista
+ * fanget bare mottakssystemene, så `faktura@eget-domene.no` i Tellix fikk
+ * velkomst-e-post med en passordlenke rett i en fakturainnboks. Lokaldelene
+ * står i AMENDO_B2B_FAKTURAROBOT_LOKALDELER (faktura, fakturamottak, invoice,
+ * regnskap, okonomi, økonomi, post.faktura), matches på HELE ledd skilt av
+ * punktum, bindestrek og understrek, uavhengig av store bokstaver, og utvides
+ * med filteret `amendo_b2b_fakturarobot_lokaldeler`. Garçon sitt krav er at
+ * det ALDRI skal gå e-post til faktura@, så sperren står både i vurderingen
+ * og i amendo_b2b_velkomst_send() — den eneste funksjonen som sender.
+ *
  * ⚠ Ingen kundedata i loggen — bare antall.
  */
 
@@ -214,6 +225,9 @@ function amendo_b2b_tellix_vurder(array $k, array $liste) {
     // konto og ingen velkomst-e-post dit — heller ikke kobling til en konto
     // med den adressen. Gjelder jobben og «Send invitasjon».
     if (amendo_b2b_er_fakturarobot($e)) return $v('manuell', 'fakturarobot');
+    // 1.4.51: faktura@, invoice@, regnskap@ … på butikkens EGET domene er
+    // heller ingen person. Se AMENDO_B2B_FAKTURAROBOT_LOKALDELER.
+    if (amendo_b2b_er_fakturaadresse($e)) return $v('manuell', 'fakturaadresse');
     if (count(amendo_b2b_tellix_med_epost($liste, $e)) > 1) return $v('manuell', 'flere_med_epost');
     $u = get_user_by('email', $e);
     if (!$u) return $v('inviter');
@@ -237,6 +251,89 @@ function amendo_b2b_tellix_vurder(array $k, array $liste) {
  * `amendo_b2b_fakturarobot_domener`.
  */
 const AMENDO_B2B_FAKTURAROBOT_DOMENER = ['ebilag.com', 'autoinvoice.no', 'basware.com', 'semine.net', 'faktura.poweroffice.net'];
+
+/**
+ * Lokaldeler som betyr «fakturaadresse», ikke en person (1.4.51).
+ *
+ * ⚠⚠ GARÇON SITT KRAV: det skal ALDRI gå e-post til en adresse som begynner
+ * med faktura@. Domenelista over fanger bare mottakssystemene (ebilag,
+ * Basware …); en bedrift som har `faktura@eget-domene.no` i Tellix slapp rett
+ * gjennom og fikk velkomst-e-post med en passordlenke. Lenken havnet da i en
+ * fakturainnboks som ingen leser, eller hos et regnskapsbyrå.
+ *
+ * Treffer på HELE ledd, ikke på delstrenger: leddene i lokaldelen skilles av
+ * punktum, bindestrek og understrek, og et navn her må fylle ett eller flere
+ * hele ledd. Derfor:
+ *
+ *   faktura@            ✓      post.faktura@       ✓      e-faktura@       ✓
+ *   faktura-mottak@     ✓      FAKTURA@            ✓      Økonomi@         ✓
+ *   fakturamottak@      ✓ (eget navn i lista)
+ *   fakturaansvarlig@   ✗      ole.fakturasjef@    ✗      minebilag.com    ✗
+ *
+ * ⚠ Det siste er poenget med å matche hele ledd: «fakturaansvarlig.ole@» er en
+ * PERSON, og hen skal få kontoen sin. En delstrengsjekk ville sperret hen ute
+ * uten at noen fikk vite det. Trenger butikken flere navn, legges de til med
+ * filteret — ikke ved å gjøre matchingen løsere.
+ *
+ * Utvides med `amendo_b2b_fakturarobot_lokaldeler`:
+ *
+ *   add_filter('amendo_b2b_fakturarobot_lokaldeler', function($n) {
+ *       $n[] = 'kundeservice';
+ *       return $n;
+ *   });
+ */
+const AMENDO_B2B_FAKTURAROBOT_LOKALDELER = [
+    'faktura', 'fakturamottak', 'invoice', 'regnskap', 'okonomi', 'økonomi', 'post.faktura',
+];
+
+/**
+ * Små bokstaver, også for Æ, Ø og Å.
+ *
+ * ⚠ `strtolower()` er byte-basert: «ØKONOMI» blir «Økonomi», og «økonomi» i
+ * lista treffer ikke. mbstring er med i alle PHP-oppsett vi kjenner, men
+ * ikke garantert — derfor reserven, som dekker nøyaktig de tre bokstavene
+ * dette gjelder for norske adresser.
+ */
+function amendo_b2b_smaa($s) {
+    $s = (string) $s;
+    if (function_exists('mb_strtolower')) return mb_strtolower($s, 'UTF-8');
+    return strtolower(strtr($s, ['Æ' => 'æ', 'Ø' => 'ø', 'Å' => 'å']));
+}
+
+/**
+ * Lokaldelen som ledd skilt av punktum: «Post-Faktura_2» → «.post.faktura.2.»
+ *
+ * ⚠ Krøllalfa er med blant skilletegnene. En gyldig lokaldel har ingen, så det
+ * endrer ingenting for ekte adresser — men begge kallstedene sjekker
+ * `is_email()` FØR dette, og den dagen noen kaller funksjonen uten den sjekken,
+ * skal «faktura@a@b.no» fortsatt kjennes igjen framfor å gå gjennom som ett
+ * ukjent ledd.
+ */
+function amendo_b2b_ledd($tekst) {
+    $s = amendo_b2b_smaa($tekst);
+    $s = strtr($s, ['-' => '.', '_' => '.', '+' => '.', '@' => '.']);
+    $s = trim(preg_replace('/\.+/', '.', $s), '.');
+    return $s === '' ? '' : '.' . $s . '.';
+}
+
+/**
+ * Er lokaldelen en fakturaadresse? Se AMENDO_B2B_FAKTURAROBOT_LOKALDELER.
+ *
+ * ⚠ Lokaldelen, ikke domenet: domenesjekken er amendo_b2b_er_fakturarobot().
+ */
+function amendo_b2b_er_fakturaadresse($epost) {
+    $e = (string) $epost;
+    $at = strrpos($e, '@');
+    $lokal = amendo_b2b_ledd($at === false ? $e : substr($e, 0, $at));
+    if ($lokal === '') return false;
+    foreach ((array) apply_filters('amendo_b2b_fakturarobot_lokaldeler', AMENDO_B2B_FAKTURAROBOT_LOKALDELER) as $n) {
+        $navn = amendo_b2b_ledd($n);
+        // Hele ledd: begge er pakket i punktum, så «.faktura.» finnes i
+        // «.post.faktura.» men ikke i «.fakturaansvarlig.».
+        if ($navn !== '' && strpos($lokal, $navn) !== false) return true;
+    }
+    return false;
+}
 
 function amendo_b2b_er_fakturarobot($epost) {
     $at = strrpos((string) $epost, '@');
@@ -519,6 +616,21 @@ function amendo_b2b_velkomst_innhold(WP_User $u, $lenke) {
 function amendo_b2b_velkomst_send($id) {
     $u = get_userdata((int) $id);
     if (!$u || !is_email($u->user_email)) return false;
+    /*
+     * ⚠⚠ SISTE SPERRE, OG DEN STÅR HER MED VILJE (1.4.51). Vurderingen
+     * (amendo_b2b_tellix_vurder) stopper fakturaadressene før det lages konto,
+     * men dette er den ENESTE funksjonen som faktisk sender e-post til en
+     * kundeadresse. Kravet fra Garçon er at det ALDRI skal gå post til
+     * faktura@ — og et krav som bare håndheves ett sted, holder bare til noen
+     * legger inn en ny vei til å sende.
+     *
+     * Treffer den, er det ikke en feil i kundens data: det er en vei vi ikke
+     * hadde tenkt på. Derfor loggen — uten adressen, bare bruker-ID-en.
+     */
+    if (amendo_b2b_er_fakturarobot($u->user_email) || amendo_b2b_er_fakturaadresse($u->user_email)) {
+        error_log('[amendo-b2b] velkomst-e-post stoppet: fakturaadresse, bruker ' . (int) $u->ID);
+        return false;
+    }
     $nokkel = get_password_reset_key($u);
     if (is_wp_error($nokkel)) return false;
     $e = amendo_b2b_velkomst_innhold($u, amendo_b2b_velkomst_lenke($u, $nokkel));
@@ -694,6 +806,7 @@ const AMENDO_B2B_MANUELL_GRUNNER = [
     'koblet_annen'    => 'Kontoen er koblet til en annen Tellix-kunde',
     'annet_orgnr'     => 'Kontoen har et annet org.nr',
     'fakturarobot'    => 'E-posten er et fakturamottak (e-faktura), ikke en person',
+    'fakturaadresse'  => 'Fakturaadresse, ikke en person',
 ];
 
 const AMENDO_B2B_HANDLINGER = [
