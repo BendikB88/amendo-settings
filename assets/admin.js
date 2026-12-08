@@ -1,11 +1,22 @@
 jQuery(function($) {
 
     // ── Tabs ──
+    // 1.4.53: fanen man står i, skrives i `amendo_fane` (lagringen sender
+    // tilbake dit med &tab=) og i adressen (#fane), så en ny lasting og en
+    // kopiert lenke åpner samme fane.
+    var settFane = function(verdi) {
+        $('input[name="amendo_fane"]').val(verdi);
+        if (window.history && window.history.replaceState) {
+            try { window.history.replaceState(null, '', window.location.pathname + window.location.search + '#' + verdi); } catch (e) {}
+        }
+    };
     $('.amendo-tab').on('click', function() {
         $('.amendo-tab').removeClass('active');
         $('.amendo-panel').removeClass('active');
         $(this).addClass('active');
         $('#tab-' + $(this).data('tab')).addClass('active');
+        var $under = $('#tab-' + $(this).data('tab') + ' .amendo-undertab.active').first();
+        settFane(String($(this).data('tab')) + ($under.length ? '-' + $under.data('under') : ''));
     });
 
     // ── Underfaner (B2B: Bedrifter, Kundegrupper, Helsebygget) ──
@@ -15,16 +26,38 @@ jQuery(function($) {
         $panel.find('.amendo-undertab').removeClass('active');
         $(this).addClass('active');
         $panel.find('.amendo-underpanel').removeClass('active').filter(function() { return $(this).data('under-panel') === under; }).addClass('active');
+        if ($panel.hasClass('active')) settFane($panel.attr('id').replace(/^tab-/, '') + '-' + under);
     });
 
-    // #b2b, #avdelinger osv. i adressen åpner den fanen — B2B-handlingene
-    // sender tilbake hit, og varselet om avdelinger lenker til #avdelinger.
-    // #b2b-helsebygget åpner underfanen Helsebygget i B2B.
-    var fraAdresse = (window.location.hash || '').slice(1).split('-');
-    if (fraAdresse[0]) {
-        $('.amendo-tab').filter(function() { return $(this).data('tab') === fraAdresse[0]; }).first().trigger('click');
-        if (fraAdresse[1]) $('#tab-' + fraAdresse[0] + ' .amendo-undertab').filter(function() { return $(this).data('under') === fraAdresse[1]; }).first().trigger('click');
-    }
+    // Fanen fra adressen: #fane eller ?tab=fane (1.4.53). «om-oss» er en hel
+    // fanenøkkel og prøves først; ellers fane + underfane («b2b-kundesjekk»),
+    // og finnes ingen slik underfane, et element med den id-en
+    // («b2b-tellix» → Tellix-kortet). B2B-handlingene sender tilbake med #b2b…,
+    // og varselet om avdelinger lenker til #avdelinger.
+    var finnFane = function(k) { return $('.amendo-tab').filter(function() { return String($(this).data('tab')) === k; }).first(); };
+    var velgFane = function(verdi) {
+        verdi = String(verdi || '').replace(/^#/, '');
+        if (!/^[a-z0-9_-]{1,60}$/.test(verdi)) return false;
+        var $fane = finnFane(verdi), under = '';
+        for (var i = verdi.indexOf('-'); !$fane.length && i > 0; i = verdi.indexOf('-', i + 1)) {
+            $fane = finnFane(verdi.slice(0, i));
+            under = $fane.length ? verdi.slice(i + 1) : '';
+        }
+        if (!$fane.length) return false;
+        $fane.trigger('click');
+        if (under) {
+            var $u = $('#tab-' + $fane.data('tab') + ' .amendo-undertab').filter(function() { return String($(this).data('under')) === under; }).first();
+            if ($u.length) $u.trigger('click');
+            else {
+                var mål = document.getElementById(verdi);
+                if (mål && mål.scrollIntoView) mål.scrollIntoView();
+            }
+        }
+        return true;
+    };
+    window.amendoVelgFane = velgFane;
+    var tabParam = (window.location.search.match(/[?&]tab=([^&#]*)/) || [])[1] || '';
+    if (!velgFane(window.location.hash)) velgFane(decodeURIComponent(tabParam));
 
     // ── Hvilke faner er endret? (includes/lagring.php) ──
     // Hele skjemaet sendes ved hver lagring. En del som lagres som én option

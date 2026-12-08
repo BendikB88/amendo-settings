@@ -33,6 +33,11 @@
  *
  * Med modulen `henting` på i tillegg viser den ikke sin hentelinje i e-postene
  * der blokken står (amendo_henteblokk_i_epost()), så ingenting står to ganger.
+ *
+ * 1.4.53: YayMail (henteblokk-yaymail.php) — YayMail kjører ikke
+ * woocommerce_email_before_order_table. Blokken skrives HØYST ÉN GANG per
+ * e-post, uansett vei (kroken, YayMail-koden [amendo_henteblokk] eller
+ * innsettingen over ordretabellen): amendo_henteblokk_skriv() holder rede.
  */
 
 if (!defined('ABSPATH')) exit;
@@ -128,6 +133,49 @@ function amendo_henteblokk_i_epost($ordre, $epost) {
 // Øverst: rett før ordretabellen, etter innledningen («Vi har mottatt
 // bestillingen din …»). Prioritet 5, før andre plugins på samme krok.
 
+/**
+ * Blokken som HTML. ⚠ Klassen `amendo-henteblokk` er det andre (også en
+ * midlertidig mu-plugin hos en butikk) ser etter for å ikke legge den inn
+ * en gang til — den skal alltid stå der.
+ */
+function amendo_henteblokk_html(array $b, $stil = 'margin:0 0 24px;') {
+    $ut = '<div class="amendo-henteblokk" style="' . esc_attr($stil) . '">';
+    foreach ($b['linjer'] as [$etikett, $tekst]) {
+        $ut .= '<p style="margin:0 0 6px;"><strong>' . esc_html($etikett) . ($tekst !== '' ? ':' : '') . '</strong>'
+             . ($tekst !== '' ? ' ' . esc_html($tekst) : '') . '</p>';
+    }
+    return $ut . '</div>';
+}
+
+/**
+ * Skal blokken skrives nå? Første gang for denne e-posten (objektet) og
+ * ordren: true, og merket som skrevet. Nullstilles når e-postmalen begynner
+ * på nytt (wc_get_template under), så samme e-post sendt to ganger i én
+ * forespørsel får blokken begge gangene.
+ */
+function amendo_henteblokk_skriv($ordre, $epost, $nullstill = false) {
+    static $skrevet = [];
+    if (!is_object($epost)) return true;
+    $prefiks = spl_object_id($epost) . ':';
+    if ($nullstill) {
+        foreach (array_keys($skrevet) as $k) if (strpos($k, $prefiks) === 0) unset($skrevet[$k]);
+        return true;
+    }
+    $nokkel = $prefiks . ($ordre instanceof WC_Order ? $ordre->get_id() : '');
+    if (isset($skrevet[$nokkel])) return false;
+    $skrevet[$nokkel] = true;
+    return true;
+}
+
+// Selve e-postmalen (ikke delmalene) begynner: nullstill for denne e-posten.
+add_filter('wc_get_template', function($fil, $navn = '', $args = []) {
+    $epost = is_array($args) ? ($args['email'] ?? null) : null;
+    if ($epost instanceof WC_Email && in_array($navn, [$epost->template_html, $epost->template_plain], true)) {
+        amendo_henteblokk_skriv(null, $epost, true);
+    }
+    return $fil;
+}, 1, 3);
+
 add_action('woocommerce_email_before_order_table', function($ordre, $til_admin = false, $ren_tekst = false, $epost = null) {
     if (!amendo_henteblokk_i_epost($ordre, $epost)) return;
     $b = amendo_henteblokk($ordre);
@@ -137,13 +185,11 @@ add_action('woocommerce_email_before_order_table', function($ordre, $til_admin =
         echo "\n";
         return;
     }
-    echo '<div class="amendo-henteblokk" style="margin:0 0 24px;">';
-    foreach ($b['linjer'] as [$etikett, $tekst]) {
-        echo '<p style="margin:0 0 6px;"><strong>' . esc_html($etikett) . ($tekst !== '' ? ':' : '') . '</strong>'
-           . ($tekst !== '' ? ' ' . esc_html($tekst) : '') . '</p>';
-    }
-    echo '</div>';
+    if (!amendo_henteblokk_skriv($ordre, $epost)) return;
+    echo amendo_henteblokk_html($b);
 }, 5, 4);
+
+require_once __DIR__ . '/henteblokk-yaymail.php';
 
 // ── PDF-fakturaen og pakkseddelen (WP Overnight PDF Invoices & Packing Slips) ──
 // `wpo_wcpdf_after_order_data` kjøres INNE I tabellen med ordredata

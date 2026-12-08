@@ -5,7 +5,7 @@
 # parallelt. Lista og rekkefølgen kommer fra `node kjor.mjs --liste`.
 #
 # `tilvalg` hoppes over: den trenger WCPA Pro i tests/playground/eksterne/,
-# som ikke kan ligge i repoet (lisens). Kjør den lokalt.
+# som ikke kan ligge i repoet (lisens). Den kjøres ikke (testene kjøres aldri lokalt).
 #
 # Ingen secrets: alt eksternt (Tellix, Wolt, Adyen, Instagram, e-post) er
 # stubbet i tests/playground/mu/. Ingen kall mot butikkene.

@@ -2,13 +2,14 @@
 /**
  * Plugin Name: Amendo Innstillinger
  * Description: Innstillinger for butikk, design, kontakt, avdelinger og meny
- * Version: 1.4.52
+ * Version: 1.4.53
+ * Update URI: false
  * Author: Amendo
  */
 
 if (!defined('ABSPATH')) exit;
 
-define('AMENDO_SETTINGS_VERSION', '1.4.52');
+define('AMENDO_SETTINGS_VERSION', '1.4.53');
 define('AMENDO_SETTINGS_PATH', plugin_dir_path(__FILE__));
 define('AMENDO_SETTINGS_URL', plugin_dir_url(__FILE__));
 
@@ -127,7 +128,7 @@ add_action('admin_post_amendo_save_settings', function() {
     // ble lastet: avvis HELE lagringen — se includes/lagring.php.
     $konflikter = amendo_lagring_konflikter($_POST);
     if ($konflikter) {
-        wp_redirect(admin_url('admin.php?page=amendo-settings&avvist=' . rawurlencode(implode(',', $konflikter))));
+        wp_redirect(admin_url('admin.php?page=amendo-settings&avvist=' . rawurlencode(implode(',', $konflikter)) . amendo_admin_fane_param($_POST)));
         exit;
     }
 
@@ -265,9 +266,20 @@ add_action('admin_post_amendo_save_settings', function() {
     // LiteSpeed og frontenden — se includes/revalidering.php.
     $oppdateres = amendo_revalider_etter_lagring();
 
-    wp_redirect(admin_url('admin.php?page=amendo-settings&saved=1' . ($oppdateres ? '&oppdateres=1' : '')));
+    wp_redirect(admin_url('admin.php?page=amendo-settings&saved=1' . ($oppdateres ? '&oppdateres=1' : '') . amendo_admin_fane_param($_POST)));
     exit;
 });
+
+/**
+ * 1.4.53: `&tab=<fane>` til omdirigeringen etter lagring, så man havner i fanen
+ * man sto i (admin.js fyller `amendo_fane`, f.eks. «levering» eller
+ * «b2b-kundesjekk»). Uten feltet, eller med noe annet enn en fanenøkkel: ''
+ * — som før, til Butikk.
+ */
+function amendo_admin_fane_param($post) {
+    $fane = is_array($post) && is_string($post['amendo_fane'] ?? null) ? $post['amendo_fane'] : '';
+    return preg_match('/^[a-z0-9_-]{1,60}$/', $fane) ? '&tab=' . $fane : '';
+}
 
 // REST API
 add_action('rest_api_init', function() {
@@ -543,7 +555,7 @@ function amendo_settings_page() {
     ];
     $dager = ['mandag','tirsdag','onsdag','torsdag','fredag','lørdag','søndag'];
     ?>
-    <div class="amendo-wrap">
+    <div class="<?php echo esc_attr(implode(' ', array_filter((array) apply_filters('amendo_admin_wrap_klasser', ['amendo-wrap']), 'is_string'))); ?>">
         <div class="amendo-header">
             <div class="amendo-logo">⚙️ Amendo Innstillinger</div>
             <?php if (!empty($_GET['avvist'])):
@@ -555,6 +567,9 @@ function amendo_settings_page() {
         <form method="post" action="<?php echo admin_url('admin-post.php'); ?>">
             <?php wp_nonce_field('amendo_settings_nonce'); ?>
             <input type="hidden" name="action" value="amendo_save_settings">
+            <?php /* 1.4.53: fanen man står i (admin.js), så lagringen sender tilbake dit. */ ?>
+            <input type="hidden" name="amendo_fane" value="">
+            <?php do_action('amendo_admin_for_faner'); ?>
 
             <div class="amendo-tabs">
                 <button type="button" class="amendo-tab active" data-tab="butikk">🏪 Butikk</button>

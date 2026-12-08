@@ -1,0 +1,115 @@
+/* Amendo som hovedside (1.4.53) — lastes bare når modulen er på.
+ * Se includes/moduler/hovedside.php og assets/hovedside.js. */
+
+.amendo-wrap.amendo-hovedside { max-width: 1180px; }
+
+/* Hovedskjemaet: sidemenyen til venstre, alt annet til høyre. */
+.amendo-hovedskjema {
+    display: grid;
+    grid-template-columns: 230px minmax(0, 1fr);
+    column-gap: 24px;
+    align-items: start;
+}
+.amendo-hovedskjema > * { grid-column: 2; }
+.amendo-hovedskjema > .amendo-sidemeny {
+    grid-column: 1;
+    grid-row: 1 / span 999;
+    position: sticky;
+    top: 46px;
+}
+.amendo-hovedskjema > input[type="hidden"],
+.amendo-hovedskjema > script { display: none; }
+.amendo-tabs.amendo-tabs-tom { display: none; }
+
+.amendo-sidemeny {
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    padding: 12px;
+}
+.amendo-sidemeny .amendo-sok { position: relative; margin-bottom: 12px; }
+.amendo-sidemeny .amendo-sok-felt {
+    width: 100%;
+    padding: 7px 10px;
+    border: 1px solid #d1d5db;
+    border-radius: 6px;
+    font-size: 13px;
+}
+.amendo-sok-treff {
+    position: absolute;
+    z-index: 50;
+    left: 0;
+    right: -240px;
+    top: calc(100% + 4px);
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .12);
+    max-height: 360px;
+    overflow-y: auto;
+}
+.amendo-sok-treff-rad {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 8px 12px;
+    border: 0;
+    background: none;
+    text-align: left;
+    font-size: 13px;
+    cursor: pointer;
+}
+.amendo-sok-treff-rad:hover, .amendo-sok-treff-rad:focus { background: #f3f4f6; outline: none; }
+.amendo-sok-sted { color: #9ca3af; font-size: 12px; white-space: nowrap; }
+.amendo-sok-ingen { padding: 8px 12px; color: #6b7280; font-size: 13px; }
+.amendo-sok-markert { outline: 2px solid #f59e0b; outline-offset: 4px; border-radius: 4px; transition: outline-color .3s; }
+
+.amendo-gruppe { margin-bottom: 10px; }
+.amendo-gruppe-navn {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: #9ca3af;
+    padding: 6px 8px 4px;
+}
+.amendo-sidemeny .amendo-tab {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 7px 10px;
+    margin: 0;
+    border: 0;
+    border-left: 3px solid transparent;
+    border-radius: 6px;
+}
+.amendo-sidemeny .amendo-tab.active { background: #f3f4f6; border-left-color: #111; color: #111; }
+
+.amendo-sidemeny-velg, .amendo-sidemeny-velg-etikett { display: none; }
+
+.amendo-system-tabell { border-collapse: collapse; font-size: 13px; }
+.amendo-system-tabell th { text-align: left; padding: 6px 16px 6px 0; color: #6b7280; font-weight: 500; }
+.amendo-system-tabell td { padding: 6px 0; }
+.amendo-logg {
+    max-height: 420px;
+    overflow: auto;
+    background: #111827;
+    color: #e5e7eb;
+    padding: 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+.amendo-hovedside-valg { display: block; font-weight: 400; margin: 4px 0; }
+
+/* Mobil: sidemenyen blir en nedtrekksliste over innholdet. */
+@media (max-width: 782px) {
+    .amendo-hovedskjema { display: block; }
+    .amendo-hovedskjema > .amendo-sidemeny { position: static; margin-bottom: 16px; }
+    .amendo-sidemeny-grupper { display: none; }
+    .amendo-sidemeny-velg-etikett { display: block; font-size: 12px; color: #6b7280; margin-bottom: 4px; }
+    .amendo-sidemeny-velg { display: block; width: 100%; max-width: none; padding: 8px; font-size: 15px; }
+    .amendo-sok-treff { right: 0; }
+}

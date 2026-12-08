@@ -119,6 +119,12 @@ function amendo_moduler_alle() {
             'beskrivelse' => '«Henting: torsdag 3. desember kl. 10:00, Sentrum» (eller «Levering: …» med adressen) og referansen øverst i e-postene Ny ordre, Behandler ordre, Fullført og På vent, og i PDF-fakturaen og pakkseddelen fra WP Overnight PDF Invoices & Packing Slips. Bare for ordrer fra den nye kassen (med _leveringstype, _hentedato, _hentetid eller _hentested).',
             'fil'         => 'includes/moduler/henteblokk.php',
         ],
+        'hovedside' => [
+            'navn'        => 'Amendo som hovedside',
+            'ikon'        => '🧭',
+            'beskrivelse' => 'Sidemeny med grupper og søk i stedet for fanene på rad, butikkbrukerne til Amendo etter innlogging, og (valgfritt, under) en enkel WordPress-meny og toppfelt for butikkrollene: Amendo, Produkter, Ordre og Kunder. Administratorer ser alt som før. Ingen innstillinger flyttes eller endres.',
+            'fil'         => 'includes/moduler/hovedside.php',
+        ],
     ];
 }
 
@@ -294,6 +300,8 @@ function amendo_moduler_fane() {
             </div>
             <?php endforeach; ?>
         </div>
+        <?php /* 1.4.53: kort fra modulene som er på (f.eks. innstillingene til «Amendo som hovedside»). */ ?>
+        <?php do_action('amendo_moduler_etter_kort'); ?>
     </div>
     <?php
 }

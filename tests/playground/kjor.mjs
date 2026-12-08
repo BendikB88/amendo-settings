@@ -9,7 +9,8 @@
 // Logger: logg/<suite>.txt (suitens utdata) og logg/<suite>.server.txt.
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { connect } from 'node:net';
 import { freemem, totalmem } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -23,13 +24,37 @@ const LOGG = join(HER, 'logg');
 // tilvalg: én mappe per plugin i eksterne/ (ignorert av git), montert under
 // wp-content/plugins. De er inaktive til en suite aktiverer dem.
 const EKSTERNE = join(HER, 'eksterne');
-const eksterne = existsSync(EKSTERNE) ? readdirSync(EKSTERNE, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name) : [];
+// Gratis plugins fra wordpress.org som en suite trenger, lastet ned til
+// eksterne/ første gang (også på GitHub Actions) og sjekket mot SHA-256.
+// Låst til versjonen butikken har: YayMail 4.4.8 (suiten henteblokk-yaymail).
+const GRATIS = {
+  yaymail: { url: 'https://downloads.wordpress.org/plugin/yaymail.4.4.8.zip', sha256: '794c6f6d56a611e7f9131b4ecea41864fecf1ec3118e0e08108f6ba3d6e4fc96', fil: 'yaymail/yaymail.php' },
+};
+if (process.argv[2] !== '--liste') {
+  for (const [navn, g] of Object.entries(GRATIS)) {
+    if (existsSync(join(EKSTERNE, g.fil))) continue;
+    mkdirSync(EKSTERNE, { recursive: true });
+    const r = await fetch(g.url);
+    if (!r.ok) { console.error(`Kunne ikke laste ned ${navn} (${r.status}) — suiten som trenger den, blir rød.`); continue; }
+    const data = Buffer.from(await r.arrayBuffer());
+    const sum = createHash('sha256').update(data).digest('hex');
+    if (sum !== g.sha256) { console.error(`${navn}: feil SHA-256 (${sum}) — ikke pakket ut.`); continue; }
+    const zip = join(EKSTERNE, `${navn}.zip`);
+    writeFileSync(zip, data);
+    const ut = process.platform === 'win32'
+      ? spawnSync(join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), ['-xf', zip, '-C', EKSTERNE], { stdio: 'inherit' })
+      : spawnSync('unzip', ['-q', '-o', zip, '-d', EKSTERNE], { stdio: 'inherit' });
+    rmSync(zip, { force: true });
+    if (ut.status !== 0) console.error(`${navn}: kunne ikke pakke ut.`);
+  }
+}
+const eksterne =existsSync(EKSTERNE) ? readdirSync(EKSTERNE, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name) : [];
 mkdirSync(LOGG, { recursive: true });
 
 // Raskeste og mest grunnleggende først; hovedsuitens deler før de nyere.
 const REKKEFOLGE = [
   'frakt-beregning', 'frakt-validering', 'frakt-holio', 'kupong', 'rate-limit', 'sporing-og-secret', 'admin',
-  'admin-js', 'revalidering', 'bilder-og-sider', 'forside', 'kategorirad', 'cargonizer', 'betaling', 'kortbetaling', 'belopssikring', 'moduler', 'tellix', 'tellix-kunder', 'henting', 'henting-stengt', 'henting-ukedagsregler', 'lagring', 'kategorivelger', 'kundegrupper', 'helsebygget', 'leveringsregler', 'mal', 'wolt-gavekort', 'instagram', 'faktura', 'flytting', 'soknad', 'bedriftskunder', 'passordlenker', 'helsesjekk', 'velkomst-woo', 'faktura-kasse', 'orgnr-kasse', 'wolt-status', 'bedriftspakker', 'bp-oppfolging', 'bp-egen', 'meta-oppslag', 'sesong-kontakt', 'innhold', 'meny-kategorier', 'kundesjekk', 'tellix-tidsgrense', 'kolleger', 'b2b-lagre', 'henteblokk', 'tilvalg',
+  'admin-js', 'revalidering', 'bilder-og-sider', 'forside', 'kategorirad', 'cargonizer', 'betaling', 'kortbetaling', 'belopssikring', 'moduler', 'tellix', 'tellix-kunder', 'henting', 'henting-stengt', 'henting-ukedagsregler', 'lagring', 'kategorivelger', 'kundegrupper', 'helsebygget', 'leveringsregler', 'mal', 'wolt-gavekort', 'instagram', 'faktura', 'flytting', 'soknad', 'bedriftskunder', 'passordlenker', 'helsesjekk', 'velkomst-woo', 'faktura-kasse', 'orgnr-kasse', 'wolt-status', 'bedriftspakker', 'bp-oppfolging', 'bp-egen', 'meta-oppslag', 'sesong-kontakt', 'innhold', 'meny-kategorier', 'kundesjekk', 'tellix-tidsgrense', 'kolleger', 'b2b-lagre', 'henteblokk', 'hovedside', 'enkel-meny', 'henteblokk-yaymail', 'tilvalg',
 ];
 const finnes = readdirSync(join(HER, 'suiter')).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4));
 const ukjente = finnes.filter(s => !REKKEFOLGE.includes(s));

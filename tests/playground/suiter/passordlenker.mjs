@@ -182,4 +182,16 @@ sjekk('ingen butikknavn eller logging av kundedata i koden', !/Haugli|Aanerud|em
 await klargjor({ moduler: null });
 await k1429({ nullstill: true, slett_epost: [E] });
 await opt({ amendo_frontend_url: null, amendo_test_epost_fang: null, amendo_b2b_passordlenker: null });
+// 1.4.53: «Update URI: false» i headeren. WordPress sin EKTE
+// oppdateringssjekk (svaret fra wordpress.org stubbet) skal fortsatt føre
+// pluginen opp i `checked` — det migreringen over leser for å se hvor
+// butikken kom fra — og sende headeren, så wordpress.org aldri tilbyr en
+// fremmed plugin med samme navn.
+console.log('\nUpdate URI: false (1.4.53)');
+const opp = await get('/amendo-test/v1/v1453-oppdatering');
+sjekk('headeren Update URI: false', opp.header === 'false', opp);
+sjekk('wp_update_plugins() sender pluginen med UpdateURI «false»', opp.sendt_med === true && opp.sendt_uri === 'false', opp);
+sjekk('… og `checked` har pluginen med denne versjonen (migreringen kan lese den)', opp.checked === VERSJON, opp);
+sjekk('ingen oppdatering tilbudt', opp.tilbud === false, opp);
+
 ferdig();

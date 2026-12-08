@@ -21,6 +21,13 @@ await get('/amendo-test/v1/bedrift-bruker', { epost: 'konto@example.com', meta: 
 await get('/amendo-test/v1/bedrift-bruker', { epost: 'soknad@example.com', meta: { _orgnr_soknad: SOKNAD, _b2b_status: 'venter' } });
 await get('/amendo-test/v1/bedrift-bruker', { epost: 'begge@example.com', meta: { billing_org_number: BEGGE, _orgnr_soknad: BEGGE } });
 await get('/amendo-test/v1/bedrift-nullstill');
+// Den første skrivingen mot en fersk server kan forsvinne (CLAUDE.md:
+// «Skriving kan forsvinne» — på GitHub Actions ble secreten aldri lagret, og
+// alle oppslagene fikk 401). Sjekk at den står, og skriv den igjen ellers.
+for (let i = 0; i < 5 && (await sok(UKJENT, med)).status === 401; i++) {
+  await get('/amendo-test/v1/opt', { amendo_kasse_secret: SECRET });
+}
+await get('/amendo-test/v1/bedrift-nullstill');
 
 console.log('Oppslag');
 let r = await sok(KONTO, med);

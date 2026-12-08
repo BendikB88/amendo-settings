@@ -51,7 +51,7 @@ const OM = {
 };
 let l = await lagre({ amendo_endret: { om_oss: '1' }, om_oss: OM });
 let o = l.om_oss || {};
-sjekk('lagret: tekst uten HTML, historie_tekst uten <script>, bare http(s)-bilder og trygge lenker', o.hero_tittel === 'Om oss' && o.historie_tekst === '<p>Første <strong>avsnitt</strong></p>alert(1)<p>Andre</p>' && o.historie_bilde === '' && o.cta_knapp_lenke === '' && o.hero_bilde === 'https://cdn.example.com/hero.jpg', o);
+sjekk('lagret: tekst uten HTML, historie_tekst uten <script>, bare http(s)-bilder og trygge lenker', o.hero_tittel === 'Om oss' && /* WordPress 7.2 fjerner også innholdet i <script>, 7.1 bare taggen */ ['<p>Første <strong>avsnitt</strong></p>alert(1)<p>Andre</p>', '<p>Første <strong>avsnitt</strong></p><p>Andre</p>'].includes(o.historie_tekst) && o.historie_bilde === '' && o.cta_knapp_lenke === '' && o.hero_bilde === 'https://cdn.example.com/hero.jpg', o);
 sjekk('lagret: tomme kort og team uten navn er borte; kortene er { ikon, tittel, tekst }', o.verdier_kort?.length === 2 && o.verdier_kort[1].tittel === 'Tid' && J(Object.keys(o.verdier_kort[1])) === J(['ikon', 'tittel', 'tekst']) && o.team_medlemmer?.length === 1 && o.team_medlemmer[0].navn === 'Kari', [o.verdier_kort, o.team_medlemmer]);
 r = await omOss();
 let f = r.fields || {};
