@@ -46,6 +46,13 @@ const aktiv = x => x.q('.amendo-tab.active')?.getAttribute('data-tab');
 const fane = x => x.q('input[name="amendo_fane"]')?.value;
 
 await get('/amendo-test/v1/setup');
+// 1.4.54: varianten `hovedside-hpos` kjører hele suiten med HPOS (garcon.no).
+const HPOS = process.env.AMENDO_HPOS === '1';
+{
+  await get('/amendo-test/v1/v1454-hpos', { paa: HPOS });
+  const m = await get('/amendo-test/v1/v1454-modus');
+  sjekk(`ordrelagringen er ${HPOS ? 'HPOS' : 'innlegg'}`, m.hpos === HPOS, m);
+}
 const AVDELING = [{ navn: 'Sentrum', telefon: '1', adresse: 'Gata 1', åpningstider: {}, bestillingsvindu_dager: 60 }];
 
 // ── Modulen av: kjernen ─────────────────────────────────────────────────────
@@ -225,4 +232,5 @@ const kilde = ['includes/moduler/hovedside.php', 'includes/moduler/hovedside-men
 sjekk('ingen butikknavn, ingen $.trim (jQuery 4), ingen error_log, ingen register_rest_route', !/garcon|garçon|aanerud|emmk/i.test(kilde) && !/\$\.trim\(/.test(kilde) && !/error_log\(/.test(kilde) && !/register_rest_route/.test(kilde));
 
 await klargjor({ moduler: [] });
+if (HPOS) await get('/amendo-test/v1/v1454-hpos', { paa: false });
 ferdig();

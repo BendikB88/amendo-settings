@@ -157,12 +157,48 @@ add_action('rest_api_init', function() {
         require_once ABSPATH . 'wp-admin/includes/class-wp-screen.php';
         require_once ABSPATH . 'wp-admin/includes/screen.php';
         $type = (string) $p['type'];
-        $GLOBALS['current_screen'] = WP_Screen::get('edit-' . $type);
         $_GET[(string) $p['param']] = (string) $p['verdi'];
+        if ($type === 'shop_order' && amendo_ordrer_hpos()) {
+            $GLOBALS['current_screen'] = WP_Screen::get('woocommerce_page_wc-orders');
+            $_GET['page'] = 'wc-orders';
+            $ider = wc_get_orders(['limit' => -1, 'return' => 'ids', 'type' => 'shop_order', 'status' => array_keys(wc_get_order_statuses())]);
+            return ['ider' => array_map('intval', $ider), 'hpos' => true];
+        }
+        $GLOBALS['current_screen'] = WP_Screen::get('edit-' . $type);
         $q = new WP_Query();
         $GLOBALS['wp_the_query'] = $q;
         $ider = $q->query(['post_type' => $type, 'post_status' => 'any', 'fields' => 'ids', 'posts_per_page' => -1]);
-        return ['ider' => array_map('intval', $ider)];
+        return ['ider' => array_map('intval', $ider), 'hpos' => false];
+    });
+
+    /**
+     * { paa } → ordrelagringen: HPOS (true) eller innlegg (false). Slår på
+     * synkroniseringen og synkroniserer alle ventende ordre FØR byttet (som
+     * WooCommerce krever), så ordrene finnes i begge. Er modusen allerede
+     * riktig, røres ingenting. Gjelder fra neste forespørsel.
+     */
+    $r('/v1454-hpos', function($req) {
+        $p = $req->get_json_params() ?: [];
+        $util = 'Automattic\WooCommerce\Utilities\OrderUtil';
+        $na = $util::custom_orders_table_usage_is_enabled();
+        $vil = !empty($p['paa']);
+        $sync = wc_get_container()->get('Automattic\WooCommerce\Internal\DataStores\Orders\DataSynchronizer');
+        if ($na !== $vil) {
+            if (!$sync->check_orders_table_exists()) $sync->create_database_tables();
+            update_option('woocommerce_custom_orders_table_data_sync_enabled', 'yes');
+            for ($i = 0; $i < 100; $i++) {
+                $batch = $sync->get_next_batch_to_process(50);
+                if (!$batch) break;
+                $sync->process_batch($batch);
+            }
+            update_option('woocommerce_custom_orders_table_enabled', $vil ? 'yes' : 'no');
+        }
+        return ['for' => $na, 'ventende' => (int) $sync->get_current_orders_pending_sync_count(), 'sync' => get_option('woocommerce_custom_orders_table_data_sync_enabled'), 'lagret' => get_option('woocommerce_custom_orders_table_enabled')];
+    });
+
+    /** Hvilken ordrelagring gjelder i DENNE forespørselen. */
+    $r('/v1454-modus', function() {
+        return ['hpos' => amendo_ordrer_hpos()];
     });
 
     /**
@@ -173,16 +209,20 @@ add_action('rest_api_init', function() {
         global $wpdb;
         wp_set_current_user(get_user_by('login', 'admin')->ID);
         $p = $req->get_json_params() ?: [];
-        // Rydd
+        $ekstra = !empty($p['ekstra']);
+        // Rydd (ikke ved «ekstra»: da kommer to ordre i tillegg til de som finnes)
+        if (!$ekstra) {
         foreach (get_posts(['post_type' => ['product', 'page', 'post', 'attachment'], 'post_status' => 'any', 'numberposts' => -1, 'meta_key' => '_amendo_test_1454', 'fields' => 'ids']) as $id) wp_delete_post($id, true);
         foreach (wc_get_orders(['limit' => -1, 'return' => 'ids', 'type' => 'shop_order', 'status' => array_keys(wc_get_order_statuses())]) as $id) {
             $o = wc_get_order($id);
             if ($o && $o->get_meta('_amendo_test_1454')) $o->delete(true);
         }
         foreach (get_users(['meta_key' => '_amendo_test_1454', 'fields' => 'ID']) as $id) { require_once ABSPATH . 'wp-admin/includes/user.php'; wp_delete_user($id); }
+        }
         if (!empty($p['bare_rydd'])) return ['ok' => true];
 
         $ut = [];
+        if (!$ekstra) {
         // Produkter: komplett, uten bilde, uten pris, uten kategori, kladd uten alt.
         $kat = wp_insert_term('Kaker 1454', 'product_cat');
         $kat = is_wp_error($kat) ? (int) $kat->get_error_data('term_exists') : (int) $kat['term_id'];
@@ -204,6 +244,7 @@ add_action('rest_api_init', function() {
         $ut['uten_kategori'] = $lag('Uten kategori 1454', '100', true, false);
         $ut['kladd'] = $lag('Kladd 1454', '', false, false, 'draft');
 
+        }
         // Ordre
         $idag = wp_date('Y-m-d');
         $imorgen = (new DateTimeImmutable($idag . ' 12:00', wp_timezone()))->modify('+1 day')->format('Y-m-d');
@@ -217,6 +258,14 @@ add_action('rest_api_init', function() {
             $o->save();
             return $o->get_id();
         };
+        if ($ekstra) {
+            // Én henting i Sentrum i dag (sendt til Tellix) og én betalt ordre som ikke er sendt.
+            return [
+                'sentrum'    => $ordre('processing', ['_hentedato' => $idag, '_hentested' => 'Sentrum', '_tellix_sync_time' => '2026-12-08 11:00']),
+                'ikke_sendt' => $ordre('completed', [], 'amendo-adyen-terminal', 2 * 3600),
+                'hpos'       => amendo_ordrer_hpos(),
+            ];
+        }
         $ut['o_sentrum'] = $ordre('processing', ['_hentedato' => $idag, '_hentested' => 'Sentrum', '_tellix_sync_time' => '2026-12-08 10:00']);
         $ut['o_sentrum2'] = $ordre('completed', ['_hentedato' => $idag, '_hentested' => 'Sentrum', '_tellix_sent_receipt' => '1']);
         $ut['o_nord'] = $ordre('on-hold', ['_hentedato' => $imorgen, '_hentested' => 'Nord']);

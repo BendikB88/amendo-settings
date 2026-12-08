@@ -5,8 +5,12 @@
 // Se includes/moduler/hovedside-oversikt.php.
 //
 // Testdata, skjemaene og jobbene i mu/v1454-test.php (GitHub besvares der),
-// siden fra mu/v1414-test.php. Ordrene lagres som innlegg i Playground, så
-// HPOS-grenen dekkes ikke her (samme spørringer mot wc_orders).
+// siden fra mu/v1414-test.php.
+//
+// To varianter: denne (ordrene som innlegg) og `oversikt-hpos`, som setter
+// AMENDO_HPOS og kjører HELE suiten med HPOS (garcon.no bruker HPOS). I
+// HPOS-varianten lages det til slutt ordre i begge modusene, og tallene
+// sammenlignes etter hvert bytte (med synkronisering av eksisterende ordre).
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { B, REPO, get, sjekk, ferdig } from '../lib/felles.mjs';
@@ -21,10 +25,19 @@ const side = async (rolle = 'admin') => (await fetch(B + '/amendo-test/v1/v1414-
 const rest = async sti => (await fetch(B + '/amendo-settings/v1/' + sti)).json();
 const pluss = (dato, n) => { const d = new Date(dato + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const st = (res, id) => res.res?.sjekker?.[id] || {};
+const HPOS = process.env.AMENDO_HPOS === '1';
+const MODUS = HPOS ? 'HPOS' : 'innlegg';
+const hpos = paa => get('/amendo-test/v1/v1454-hpos', { paa });
 const rad = (html, id) => (html.match(new RegExp('<li class="amendo-sjekk[^"]*" data-sjekk="' + id + '"[^>]*>[\\s\\S]*?(?=<li class="amendo-sjekk |</ul>\\s*<p|</ul>\\s*</details|</ul>\\s*</div)')) || [''])[0];
 
+// ── Ordrelagringen ──────────────────────────────────────────────────────────
+console.log(`Ordrene lagres som ${MODUS}`);
+let h = await hpos(HPOS);
+let modus = await get('/amendo-test/v1/v1454-modus');
+sjekk(`ordrelagringen er ${MODUS}`, modus.hpos === HPOS && h.ventende === 0, [modus, h]);
+
 // ── Modulen av ──────────────────────────────────────────────────────────────
-console.log('Modulen av');
+console.log('\nModulen av');
 await klargjor({ moduler: [] });
 let html = await side();
 let o = await oversikt();
@@ -204,6 +217,51 @@ sjekk('eldre release: ok', st(o, 'versjon').status === 'ok', st(o, 'versjon'));
 v = await get('/amendo-test/v1/v1454-versjon', { tag: 'ikke-en-versjon' });
 sjekk('tag som ikke er en versjon: ignoreres', v.siste?.versjon === '1.4.0', v.siste);
 
+// ── Begge modusene: samme tall ──────────────────────────────────────────────
+if (HPOS) {
+  console.log('\nHPOS og innlegg: samme tall');
+  const sortert = o => Object.fromEntries(Object.entries(o || {}).sort(([a], [b]) => a.localeCompare(b)));
+  const tall = async () => {
+    const o = await oversikt();
+    const t = st(o, 'tellix_ordre');
+    return {
+      ordre: sortert(o.res.idag.ordre), hentinger: sortert(o.res.idag.hentinger),
+      tellix: t.antall, aldri: t.linjer?.[0]?.antall ?? 0,
+      ikke_sendt: (await liste('shop_order', 'amendo_tellix', 'ikke_sendt')).ider.sort((a, b) => a - b),
+      aldri_ider: (await liste('shop_order', 'amendo_tellix', 'aldri')).ider.sort((a, b) => a - b),
+    };
+  };
+  const bytt = async paa => {
+    const r = await hpos(paa);
+    const m = await get('/amendo-test/v1/v1454-modus');
+    sjekk(`byttet til ${paa ? 'HPOS' : 'innlegg'} med synkronisering (ingen ordre venter)`, m.hpos === paa && r.ventende === 0 && r.sync === 'yes', [m, r]);
+  };
+  const lik = (navn, a, b) => sjekk(navn, JSON.stringify(a) === JSON.stringify(b), [a, b]);
+
+  const h1 = await tall();
+  sjekk('HPOS: tallene fra testdataene (Sentrum 2 ordre og 2 hentinger, Tellix 3 + 1)', h1.ordre.Sentrum === 2 && h1.hentinger.Sentrum === 2 && h1.tellix === 3 && h1.aldri === 1 && h1.ikke_sendt.length === 3 && h1.aldri_ider.length === 1, h1);
+  await bytt(false);
+  const p1 = await tall();
+  lik('ordre laget med HPOS, lest som innlegg: samme tall og samme ordre i filtrene', p1, h1);
+
+  const e1 = await get('/amendo-test/v1/v1454-data', { ekstra: true });
+  sjekk('to ordre laget som innlegg', e1.hpos === false && e1.sentrum > 0 && e1.ikke_sendt > 0, e1);
+  const p2 = await tall();
+  sjekk('innlegg: én ordre og én henting mer i Sentrum, én mer ikke sendt til Tellix', p2.ordre.Sentrum === h1.ordre.Sentrum + 1 && p2.hentinger.Sentrum === h1.hentinger.Sentrum + 1 && p2.tellix === h1.tellix + 1 && p2.ikke_sendt.includes(e1.ikke_sendt) && !p2.ikke_sendt.includes(e1.sentrum), p2);
+  await bytt(true);
+  const h2 = await tall();
+  lik('ordre laget som innlegg, lest med HPOS: samme tall og samme ordre i filtrene', h2, p2);
+
+  const e2 = await get('/amendo-test/v1/v1454-data', { ekstra: true });
+  sjekk('to ordre laget med HPOS', e2.hpos === true && e2.sentrum > 0, e2);
+  const h3 = await tall();
+  sjekk('HPOS: én ordre og én henting mer i Sentrum, én mer ikke sendt', h3.ordre.Sentrum === p2.ordre.Sentrum + 1 && h3.hentinger.Sentrum === p2.hentinger.Sentrum + 1 && h3.tellix === p2.tellix + 1 && h3.ikke_sendt.includes(e2.ikke_sendt), h3);
+  await bytt(false);
+  const p3 = await tall();
+  lik('ordre laget med HPOS, lest som innlegg: samme tall', p3, h3);
+  await bytt(true);
+}
+
 // ── B2B av ──────────────────────────────────────────────────────────────────
 await klargjor({ moduler: ['hovedside'] });
 o = await oversikt();
@@ -218,4 +276,5 @@ sjekk('ingen butikknavn, logging, wc_get_orders eller REST-ruter; tellinger med 
 await get('/amendo-test/v1/v1454-data', { bare_rydd: true });
 await sett({ amendo_versjon_siste: null, amendo_oversikt_valg: null, amendo_sesongseksjoner: null, amendo_b2b_tellix_manuell: null });
 await klargjor({ moduler: [] });
+if (HPOS) await hpos(false);
 ferdig();
