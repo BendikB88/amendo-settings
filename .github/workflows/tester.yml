@@ -1,0 +1,122 @@
+# Testene i tests/playground (WordPress Playground), én runner per suite.
+#
+# Hver suite får sin egen maskin og sin egen Playground-server, som lokalt med
+# `node kjor.mjs <suite>` — derfor ingen minneproblemer, og suitene går
+# parallelt. Lista og rekkefølgen kommer fra `node kjor.mjs --liste`.
+#
+# `tilvalg` hoppes over: den trenger WCPA Pro i tests/playground/eksterne/,
+# som ikke kan ligge i repoet (lisens). Kjør den lokalt.
+#
+# Ingen secrets: alt eksternt (Tellix, Wolt, Adyen, Instagram, e-post) er
+# stubbet i tests/playground/mu/. Ingen kall mot butikkene.
+#
+# «Alle grønne» er jobben å kreve i branch protection.
+
+name: Tester
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      suiter:
+        description: 'Bare disse suitene, skilt med mellomrom (tomt = alle)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tester-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  liste:
+    name: Finn suitene
+    runs-on: ubuntu-latest
+    outputs:
+      suiter: ${{ steps.liste.outputs.suiter }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - id: liste
+        working-directory: tests/playground
+        env:
+          VALGT: ${{ github.event.inputs.suiter }}
+        run: |
+          node -e '
+            const alle = JSON.parse(require("child_process").execFileSync(process.execPath, ["kjor.mjs", "--liste"], { encoding: "utf8" }));
+            const valgt = (process.env.VALGT || "").split(/\s+/).filter(Boolean);
+            const ukjente = valgt.filter(s => !alle.includes(s));
+            if (ukjente.length) { console.error("Ukjent suite: " + ukjente.join(", ")); process.exit(2); }
+            const suiter = (valgt.length ? alle.filter(s => valgt.includes(s)) : alle).filter(s => s !== "tilvalg");
+            require("fs").appendFileSync(process.env.GITHUB_OUTPUT, "suiter=" + JSON.stringify(suiter) + "\n");
+            console.log(suiter.length + " suiter: " + suiter.join(" "));
+          '
+
+  tester:
+    name: ${{ matrix.suite }}
+    needs: liste
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(needs.liste.outputs.suiter) }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: tests/playground/package-lock.json
+      # WordPress og WooCommerce som Playground laster ned.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.wordpress-playground
+          key: playground-${{ hashFiles('tests/playground/package-lock.json', 'tests/playground/blueprint.json') }}
+          restore-keys: playground-
+      - name: npm ci
+        working-directory: tests/playground
+        run: npm ci --no-audit --no-fund
+      - name: Kjør ${{ matrix.suite }}
+        working-directory: tests/playground
+        env:
+          # Som de lokale kjøringene som er grønne (CLAUDE.md: skriving kan forsvinne med seks arbeidere).
+          PG_WORKERS: '1'
+        run: |
+          set -o pipefail
+          mkdir -p logg
+          node kjor.mjs "${{ matrix.suite }}" 2>&1 | tee logg/kjoring.txt
+      - name: Sammendrag
+        if: always()
+        working-directory: tests/playground
+        run: |
+          {
+            echo "### ${{ matrix.suite }}"
+            echo '```'
+            grep -E '✗' "logg/${{ matrix.suite }}.txt" 2>/dev/null | head -50 || true
+            tail -n 5 logg/kjoring.txt 2>/dev/null || echo 'ingen utdata'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Last opp loggene
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logg-${{ matrix.suite }}
+          path: tests/playground/logg/
+          retention-days: 14
+
+  alle-gronne:
+    name: Alle grønne
+    needs: tester
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "Suitene: ${{ needs.tester.result }}"
+          test "${{ needs.tester.result }}" = "success"

@@ -34,6 +34,8 @@ const REKKEFOLGE = [
 const finnes = readdirSync(join(HER, 'suiter')).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4));
 const ukjente = finnes.filter(s => !REKKEFOLGE.includes(s));
 const alle = [...REKKEFOLGE.filter(s => finnes.includes(s)), ...ukjente.sort()];
+// `node kjor.mjs --liste`: suitene som JSON i rekkefølgen over (til GitHub Actions).
+if (process.argv[2] === '--liste') { console.log(JSON.stringify(alle)); process.exit(0); }
 const valgt = process.argv.slice(2);
 const feilNavn = valgt.filter(s => !finnes.includes(s));
 if (feilNavn.length) { console.error('Ukjent suite:', feilNavn.join(', '), '\nFinnes:', alle.join(', ')); process.exit(2); }

@@ -154,6 +154,15 @@ parallelt. Hver suite tar 2–10 minutter (Playground bruker 10–25 s per kall)
 Ny suite: legg en fil i `suiter/`, og sett den inn i `REKKEFOLGE` i `kjor.mjs`
 (ukjente filer kjøres sist i alfabetisk rekkefølge).
 
+### GitHub Actions
+
+`.github/workflows/tester.yml` kjører suitene ved push til master, pull requests og
+manuelt (Actions → Tester → Run workflow, valgfritt med suitenavn). Én runner per
+suite med `PG_WORKERS=1`, lista fra `node kjor.mjs --liste`, så en ny suite i
+`suiter/` kommer med av seg selv. `tilvalg` hoppes over (WCPA Pro kan ikke ligge i
+repoet). Loggene lastes opp som artefakter, og jobben «Alle grønne» er den å kreve.
+Ingen secrets: alt eksternt er stubbet i `mu/`. `.github/` er `export-ignore`.
+
 ### Fallgruver (alle har gitt falske feil før)
 
 - **Hele admin-skjemaet sendes ved hver lagring.** En ny fane som lagres som ÉN option må ha `data-amendo-del` + `amendo_lagring_felt()` og sjekke `amendo_lagring_skal_lagre()` — ellers overskriver en lagring fra en annen fane den med det siden hadde da den ble åpnet (skjedde med forsiden på garcon.no). Se `includes/lagring.php`.
