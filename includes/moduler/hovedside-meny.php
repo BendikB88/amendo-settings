@@ -114,15 +114,20 @@ add_action('admin_menu', function() {
 
 // Riktig punkt markert på ordre- og kundesidene (de hører egentlig til
 // WooCommerce- og Brukere-menyene, som er skjult).
+// Ordresiden kjennes på forespørselen (page=wc-orders eller shop_order), ikke
+// på skjerm-ID-en, og filteret kjører sist: på ordresiden ble Ordre ikke
+// markert i 1.4.53 før dette (WooCommerce setter sin egen forelder der).
 add_filter('parent_file', function($fil) {
     if (!amendo_hovedside_enkel_for() || !function_exists('get_current_screen')) return $fil;
+    global $pagenow, $typenow;
+    $side = isset($_GET['page']) && is_string($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
+    if (($pagenow === 'admin.php' && $side === 'wc-orders') || $typenow === 'shop_order') return amendo_hovedside_ordre_url();
     $skjerm = get_current_screen();
     $id = $skjerm ? (string) $skjerm->id : '';
-    if (in_array($id, ['woocommerce_page_wc-orders', 'edit-shop_order', 'shop_order'], true)) return amendo_hovedside_ordre_url();
     if (in_array($id, ['users', 'user-edit'], true)) return 'users.php?role=customer';
     if ($id === 'profile') return 'profile.php';
     return $fil;
-});
+}, PHP_INT_MAX);
 
 add_action('admin_bar_menu', function($bar) {
     if (!$bar instanceof WP_Admin_Bar || !amendo_hovedside_enkel_for()) return;

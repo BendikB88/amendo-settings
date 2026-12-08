@@ -57,6 +57,18 @@ if (!defined('ABSPATH')) exit;
  * butikk har tatt modulen i bruk. Rekkefølgen er også rekkefølgen i
  * `moduler_kjente`, og modulene lastes i den (helsebygget etter b2b).
  */
+/**
+ * 1.4.53: koden [amendo_henteblokk] kan stå i en YayMail-mal. Når modulen
+ * henteblokk er av, finnes ikke koden, og YayMail skriver den da ut som tekst
+ * til kunden. Kjernen fjerner den fra e-posten — bare vår egen kode, og bare
+ * når modulen er av (når den er på, erstatter modulen den med blokken).
+ */
+add_filter('woocommerce_mail_content', function($innhold) {
+    if (!is_string($innhold) || strpos($innhold, '[amendo_henteblokk') === false) return $innhold;
+    if (function_exists('amendo_modul_aktiv') && amendo_modul_aktiv('henteblokk')) return $innhold;
+    return preg_replace('/(<p[^>]*>\s*)?\[amendo_henteblokk[^\]]*\](\s*<\/p>)?/i', '', $innhold);
+}, 1);
+
 function amendo_moduler_alle() {
     return [
         'b2b' => [

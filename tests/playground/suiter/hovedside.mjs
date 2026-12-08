@@ -52,8 +52,6 @@ const AVDELING = [{ navn: 'Sentrum', telefon: '1', adresse: 'Gata 1', åpningsti
 console.log('Modulen av (kjernen)');
 await klargjor({ moduler: [], avdelinger: AVDELING });
 await innst(null);
-const settingsFør = await rest('settings');
-const reglerFør = await rest('leveringsregler');
 let html = await side();
 const FANER_AV = ['butikk', 'design', 'kontakt', 'sosiale', 'forside', 'meny', 'avdelinger', 'levering', 'sesong', 'om-oss', 'produktvisning', 'moduler'];
 sjekk('ingen sidemeny, ingen hovedside-klasse, ingen System-fane', !html.includes('amendo-sidemeny') && html.includes('<div class="amendo-wrap">') && !html.includes('data-tab="system"') && !html.includes('amendo-hovedside-kort'));
@@ -89,6 +87,12 @@ l = await lagre({ amendo_fane: ['levering'] });
 sjekk('amendo_fane som liste: ingen &tab', !/tab=/.test(l.til), l.til);
 
 // ── Modulen på ──────────────────────────────────────────────────────────────
+// Grunnlinjen for «REST uendret» under: de samme modulene, bare uten hovedside
+// (B2B legger til egne felter i /settings).
+await klargjor({ moduler: ['b2b'] });
+const settingsFør = await rest('settings');
+const reglerFør = await rest('leveringsregler');
+
 console.log('\nModulen på (B2B på, Wolt og Bedriftspakker av)');
 await klargjor({ moduler: ['b2b', 'hovedside'] });
 html = await side();
@@ -211,9 +215,9 @@ await innst(null);
 const settingsPå = await rest('settings');
 const reglerPå = await rest('leveringsregler');
 const uten = s => { const k = { ...s }; delete k.moduler; return JSON.stringify(k); };
-sjekk('/settings likt med og uten modulen (bortsett fra «moduler»)', uten(settingsFør) === uten(settingsPå), [Object.keys(settingsFør).length, Object.keys(settingsPå).length]);
+sjekk('/settings likt med og uten modulen (bortsett fra «moduler»)', uten(settingsFør) === uten(settingsPå), [...new Set([...Object.keys(settingsFør), ...Object.keys(settingsPå)])].filter(k => k !== 'moduler' && JSON.stringify(settingsFør[k]) !== JSON.stringify(settingsPå[k])));
 sjekk('«moduler» har hovedside, og moduler_kjente har nøkkelen sist', settingsPå.moduler.includes('hovedside') && settingsPå.moduler_kjente.at(-1) === 'hovedside', settingsPå.moduler_kjente);
-sjekk('/leveringsregler likt', JSON.stringify(reglerFør) === JSON.stringify(reglerPå));
+sjekk('/leveringsregler likt', JSON.stringify(reglerFør) === JSON.stringify(reglerPå), Object.keys(reglerFør).filter(k => JSON.stringify(reglerFør[k]) !== JSON.stringify(reglerPå[k])));
 
 // ── Kildekoden ──────────────────────────────────────────────────────────────
 const kilde = ['includes/moduler/hovedside.php', 'includes/moduler/hovedside-meny.php', 'assets/hovedside.js'].map(f => readFileSync(resolve(REPO, f), 'utf8')).join('\n');

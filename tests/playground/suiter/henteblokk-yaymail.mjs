@@ -14,6 +14,10 @@ const klargjor = body => get('/amendo-test/v1/v1414-klargjor', body);
 const ordre = body => get('/amendo-test/v1/v1452-ordre', { laget: '2026-11-30T10:00:00', ...body });
 const yay = body => get('/amendo-test/v1/v1453-yaymail', body);
 const send = (id, epost, ganger = 1) => get('/amendo-test/v1/v1453-send', { id, epost, ganger });
+// WooCommerce kjører e-posten gjennom CSS-inlineren, som skriver om stilene
+// («margin:0;» → «margin: 0;»). Sammenlign stilene uten mellomrom rundt : og ;.
+const normal = html => html.replace(/style="([^"]*)"/g, (_, s) => 'style="' + s.replace(/\s*([:;])\s*/g, '$1').trim().replace(/;?$/, ';') + '"');
+const blokk = html => (normal(html).match(/<div class="amendo-henteblokk"[^>]*>/g) || []).join(' | ');
 const antall = html => (html.match(/class="amendo-henteblokk"/g) || []).length;
 const HENTING = { _leveringstype: 'henting', _hentested: 'Sentrum', _hentedato: '2026-12-03', _hentetid: '10:00', referanse: 'PO-77' };
 const LINJE = 'torsdag 3. desember kl. 10:00, Sentrum';
@@ -42,7 +46,7 @@ sjekk('YayMail lager e-posten (ikke WooCommerce sin mal)', /yaymail/i.test(h), h
 sjekk('«Behandler ordre»: blokken nøyaktig én gang', antall(h) === 1, antall(h));
 sjekk('… med henting og referansen på egen linje', h.includes('<strong>Henting:</strong> ' + LINJE) && h.includes('<strong>Referanse:</strong> PO-77'));
 sjekk('… over ordretabellen', over(h), [h.indexOf('amendo-henteblokk'), varen(h)]);
-sjekk('… med elementets sidemarg (satt inn foran «Order details»)', /class="amendo-henteblokk" style="margin:0;padding:\d+px \d+px 0 \d+px;"/.test(h));
+sjekk('… med elementets sidemarg (satt inn foran «Order details»)', /class="amendo-henteblokk" style="margin:0;padding:\d+px \d+px 0 \d+px;"/.test(normal(h)), blokk(h));
 for (const e of ['customer_completed_order', 'customer_on_hold_order']) {
   s = await send(id, e);
   sjekk(`«${e}»: én blokk over ordretabellen`, antall(s.sendt[0]?.html || '') === 1 && over(s.sendt[0].html), s.sendt.map(x => x.emne));
@@ -67,7 +71,7 @@ r = await yay({ maler: { customer_processing_order: 'active' }, kode: 'topp' });
 sjekk('koden satt i det første tekstelementet', !r.feil, r);
 s = await send(id, 'customer_processing_order');
 h = s.sendt[0]?.html || '';
-sjekk('med koden i malen: én blokk, der koden står (ikke i tillegg over tabellen)', antall(h) === 1 && /class="amendo-henteblokk" style="margin:0;"/.test(h) && !/style="margin:0;padding:/.test(h), antall(h));
+sjekk('med koden i malen: én blokk, der koden står (ikke i tillegg over tabellen)', antall(h) === 1 && /class="amendo-henteblokk" style="margin:0;"/.test(normal(h)) && !/style="margin:0;padding:/.test(normal(h)), blokk(h));
 sjekk('… og koden står ikke igjen som tekst', !h.includes('[amendo_henteblokk]'));
 s = await send(uten, 'customer_processing_order');
 sjekk('koden i malen, ordre uten feltene: ingenting (heller ikke koden)', antall(s.sendt[0]?.html || '') === 0 && !s.sendt[0]?.html.includes('[amendo_henteblokk]'));
@@ -78,7 +82,7 @@ r = await yay({ maler: { customer_processing_order: 'active' }, kode: 'hook' });
 sjekk('kroken satt i det første tekstelementet', !r.feil, r);
 s = await send(id, 'customer_processing_order');
 h = s.sendt[0]?.html || '';
-sjekk('én blokk, fra kroken (ikke i tillegg over tabellen)', antall(h) === 1 && h.includes('class="amendo-henteblokk" style="margin:0 0 24px;"') && !/style="margin:0;padding:/.test(h), antall(h));
+sjekk('én blokk, fra kroken (ikke i tillegg over tabellen)', antall(h) === 1 && normal(h).includes('class="amendo-henteblokk" style="margin:0 0 24px;"') && !/style="margin:0;padding:/.test(normal(h)), blokk(h));
 
 // ── Den midlertidige mu-pluginen ────────────────────────────────────────────
 console.log('\nMed den midlertidige mu-pluginen (woocommerce_mail_content)');
@@ -93,7 +97,7 @@ sjekk('med koden: fortsatt én blokk', antall(h) === 1 && !h.includes('data-kild
 await klargjor({ moduler: [] });
 s = await send(id, 'customer_processing_order');
 h = s.sendt[0]?.html || '';
-sjekk('modulen av: bare mu-pluginens (vår kode er borte, og koden står ikke igjen)', antall(h) === 1 && h.includes('data-kilde="mu"') && !h.includes('[amendo_henteblokk]'), antall(h));
+sjekk('modulen av: bare mu-pluginens (vår kode er borte, og koden står ikke igjen)', antall(h) === 1 && h.includes('data-kilde="mu"') && !h.includes('[amendo_henteblokk]'), [blokk(h), h.includes('[amendo_henteblokk]') ? 'koden står som tekst' : '']);
 await klargjor({ moduler: ['henteblokk'] });
 await yay({ maler: { customer_processing_order: 'active' }, kode: null, mu: false });
 
@@ -102,7 +106,7 @@ console.log('\nYayMail-malen av og YayMail av');
 await yay({ maler: { customer_processing_order: 'inactive' } });
 s = await send(id, 'customer_processing_order');
 h = s.sendt[0]?.html || '';
-sjekk('YayMail-malen av (WooCommerce sin mal): én blokk fra kroken som før', antall(h) === 1 && h.includes('style="margin:0 0 24px;"'), antall(h));
+sjekk('YayMail-malen av (WooCommerce sin mal): én blokk fra kroken som før', antall(h) === 1 && normal(h).includes('style="margin:0 0 24px;"'), blokk(h));
 await yay({ aktiv: false });
 s = await send(id, 'customer_processing_order');
 h = s.sendt[0]?.html || '';

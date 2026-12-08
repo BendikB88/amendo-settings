@@ -29,12 +29,14 @@ jQuery(function($) {
     };
 
     $.each(grupper, function(_, g) {
-        var $k = $();
+        // En liste, ikke $().add(): .add() sorterer i rekkefølgen på siden,
+        // og da kom «Versjon og logg» foran «Moduler».
+        var liste = [];
         $.each(g.faner || [], function(_, fane) {
             var $f = $faner.filter(function() { return String($(this).data('tab')) === fane; }).first();
-            if ($f.length && !brukt[fane]) { brukt[fane] = true; $k = $k.add($f); }
+            if ($f.length && !brukt[fane]) { brukt[fane] = true; liste.push($f[0]); }
         });
-        leggTilGruppe(g.nokkel, g.navn, $k);
+        leggTilGruppe(g.nokkel, g.navn, $(liste));
     });
     // En fane som ikke står i noen gruppe, skal aldri forsvinne.
     leggTilGruppe('annet', 'Annet', $faner.filter(function() { return !brukt[String($(this).data('tab'))]; }));

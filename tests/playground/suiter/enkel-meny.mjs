@@ -25,14 +25,21 @@ async function logginn(login, redirect_to) {
   const kaker = r.headers.getSetCookie().map(c => c.split(';')[0]).filter(c => !/=(deleted)?$/.test(c)).join('; ');
   return { status: r.status, til: r.headers.get('location') || '', kaker };
 }
+// Det første besøket i wp-admin kan bli sendt videre én gang (WooCommerce sin
+// veiviser etter aktivering, uten noe med modulen å gjøre): spør igjen da.
 async function hent(sti, kaker) {
-  const r = await fetch(URL_ + sti, { headers: { cookie: kaker }, redirect: 'manual' });
-  return { status: r.status, html: await r.text() };
+  let r;
+  for (let i = 0; i < 3; i++) {
+    r = await fetch(URL_ + sti, { headers: { cookie: kaker }, redirect: 'manual' });
+    if (r.status < 300 || r.status >= 400) break;
+    await r.text();
+  }
+  return { status: r.status, til: r.headers.get('location') || '', html: await r.text() };
 }
 /** Venstremenyen: [{ id, href, tekst, aktiv }] og toppfeltets ID-er. */
 function meny(html) {
   const d = new JSDOM(html).window.document;
-  const punkter = [...d.querySelectorAll('#adminmenu > li')].map(li => {
+  const punkter = [...d.querySelectorAll('#adminmenu > li:not(#collapse-menu)')].map(li => {
     const a = li.querySelector('a');
     return { id: li.id, sep: li.classList.contains('wp-menu-separator'), href: a ? a.getAttribute('href') : '', tekst: (li.querySelector('.wp-menu-name')?.textContent || '').trim(), aktiv: li.classList.contains('current') || li.classList.contains('wp-has-current-submenu') };
   });
@@ -54,8 +61,9 @@ await klargjor({ moduler: [] });
 await innst(null);
 let li = await logginn('butikk1');
 sjekk('butikkansvarlig logger inn til kontrollpanelet som før', li.status === 302 && slutt(li.til, '/wp-admin/') && li.kaker.includes('wordpress_logged_in'), [li.status, li.til]);
-let m = meny((await hent('/wp-admin/admin.php?page=amendo-settings', li.kaker)).html);
-sjekk('hele menyen som før (WooCommerce og Kontrollpanel med)', m.punkter.some(p => p.id === 'toplevel_page_woocommerce') && m.punkter.some(p => p.id === 'menu-dashboard'), m.punkter.map(p => p.id));
+let h0 = await hent('/wp-admin/admin.php?page=amendo-settings', li.kaker);
+let m = meny(h0.html);
+sjekk('hele menyen som før (WooCommerce og Kontrollpanel med)', m.punkter.some(p => p.id === 'toplevel_page_woocommerce') && m.punkter.some(p => p.id === 'menu-dashboard'), [h0.status, h0.til, m.punkter.map(p => p.id)]);
 
 // ── Modulen på, enkel meny av ───────────────────────────────────────────────
 console.log('\nModulen på: innloggingen');
