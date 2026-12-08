@@ -149,17 +149,20 @@ add_action('rest_api_init', function() {
         return ['maler' => $ut];
     });
 
-    /** Kodene YayMail kjenner for e-posten, og vår kode i redigeringen (eksempelordre). */
+    /**
+     * Kodene YayMail kjenner for e-posten, og vår kode i redigeringen
+     * (eksempelordre) — med YayMail sin EGEN funksjon for redigeringen, som
+     * sender malen med (TemplateModel::get_shortcode_executor_data()).
+     */
     $r('/v1453-yaymail-koder', function($req) {
-        if (!function_exists('yaymail_get_email_shortcodes')) return ['feil' => 'YayMail er ikke lastet'];
+        if (!function_exists('yaymail_get_email_shortcodes') || !class_exists('\YayMail\Models\TemplateModel')) return ['feil' => 'YayMail er ikke lastet'];
         $id = (string) ($req->get_param('epost') ?: 'customer_processing_order');
         $koder = yaymail_get_email_shortcodes($id);
-        $var = null;
-        foreach ($koder as $k) if (($k['name'] ?? '') === 'amendo_henteblokk') $var = $k;
-        return [
-            'navn'     => array_values(array_column($koder, 'name')),
-            'eksempel' => $var && is_callable($var['callback']) ? call_user_func($var['callback'], ['is_sample' => true, 'render_data' => ['is_sample' => true]], []) : null,
-        ];
+        $eksempel = null;
+        foreach (\YayMail\Models\TemplateModel::get_shortcodes_by_template_name_and_order_id($id, 'sample_order') as $k) {
+            if (($k['name'] ?? '') === 'amendo_henteblokk') $eksempel = (string) ($k['content'] ?? '');
+        }
+        return ['navn' => array_values(array_column($koder, 'name')), 'eksempel' => $eksempel];
     });
 
     /** { id, epost, ganger } → e-posten sendt `ganger` ganger i samme forespørsel, fanget før wp_mail. */
