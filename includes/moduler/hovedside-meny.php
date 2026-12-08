@@ -67,6 +67,16 @@ function amendo_hovedside_ordre_url() {
     return $hpos ? 'admin.php?page=wc-orders' : 'edit.php?post_type=shop_order';
 }
 
+/**
+ * Er dette ordrelista eller en ordre? Fra forespørselen (HPOS: admin.php?page=wc-orders,
+ * innlegg: shop_order), så det virker allerede i admin_menu.
+ */
+function amendo_hovedside_er_ordreside() {
+    global $pagenow, $typenow;
+    $side = isset($_GET['page']) && is_string($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
+    return ($pagenow === 'admin.php' && $side === 'wc-orders') || $typenow === 'shop_order';
+}
+
 // ── 1. Innlogging ───────────────────────────────────────────────────────────
 
 add_filter('login_redirect', function($til, $bedt, $bruker) {
@@ -87,7 +97,10 @@ add_action('admin_menu', function() {
     $ordre = amendo_hovedside_ordre_url();
     // Våre egne punkter: [tittel, rettighet, lenke, sidetittel, klasser, id, ikon].
     $egne = [
-        $ordre                     => ['Ordre', 'edit_shop_orders', $ordre, 'Ordre', 'menu-top', 'menu-amendo-ordre', 'dashicons-cart'],
+        // «current» direkte på punktet: ordrelista er en side under WooCommerce
+        // (admin.php?page=…), og der setter WordPress forelderen på nytt etter
+        // parent_file-filteret, så filteret alene markerte den ikke.
+        $ordre                     => ['Ordre', 'edit_shop_orders', $ordre, 'Ordre', 'menu-top' . (amendo_hovedside_er_ordreside() ? ' current' : ''), 'menu-amendo-ordre', 'dashicons-cart'],
         'users.php?role=customer'  => ['Kunder', 'list_users', 'users.php?role=customer', 'Kunder', 'menu-top', 'menu-amendo-kunder', 'dashicons-groups'],
         'profile.php'              => ['Profil', 'read', 'profile.php', 'Profil', 'menu-top', 'menu-amendo-profil', 'dashicons-admin-users'],
     ];
@@ -119,9 +132,7 @@ add_action('admin_menu', function() {
 // markert i 1.4.53 før dette (WooCommerce setter sin egen forelder der).
 add_filter('parent_file', function($fil) {
     if (!amendo_hovedside_enkel_for() || !function_exists('get_current_screen')) return $fil;
-    global $pagenow, $typenow;
-    $side = isset($_GET['page']) && is_string($_GET['page']) ? sanitize_key(wp_unslash($_GET['page'])) : '';
-    if (($pagenow === 'admin.php' && $side === 'wc-orders') || $typenow === 'shop_order') return amendo_hovedside_ordre_url();
+    if (amendo_hovedside_er_ordreside()) return amendo_hovedside_ordre_url();
     $skjerm = get_current_screen();
     $id = $skjerm ? (string) $skjerm->id : '';
     if (in_array($id, ['users', 'user-edit'], true)) return 'users.php?role=customer';

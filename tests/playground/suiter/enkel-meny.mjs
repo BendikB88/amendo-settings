@@ -28,13 +28,14 @@ async function logginn(login, redirect_to) {
 // Det første besøket i wp-admin kan bli sendt videre én gang (WooCommerce sin
 // veiviser etter aktivering, uten noe med modulen å gjøre): spør igjen da.
 async function hent(sti, kaker) {
-  let r;
+  let r, forste = null;
   for (let i = 0; i < 3; i++) {
     r = await fetch(URL_ + sti, { headers: { cookie: kaker }, redirect: 'manual' });
+    if (!forste) forste = { status: r.status, til: r.headers.get('location') || '' };
     if (r.status < 300 || r.status >= 400) break;
     await r.text();
   }
-  return { status: r.status, til: r.headers.get('location') || '', html: await r.text() };
+  return { status: r.status, til: r.headers.get('location') || '', forste, html: await r.text() };
 }
 /** Venstremenyen: [{ id, href, tekst, aktiv }] og toppfeltets ID-er. */
 function meny(html) {
@@ -62,6 +63,9 @@ await innst(null);
 let li = await logginn('butikk1');
 sjekk('butikkansvarlig logger inn til kontrollpanelet som før', li.status === 302 && slutt(li.til, '/wp-admin/') && li.kaker.includes('wordpress_logged_in'), [li.status, li.til]);
 let h0 = await hent('/wp-admin/admin.php?page=amendo-settings', li.kaker);
+// Hvorfor første besøk ga en side uten meny i kjøring 48137668802: skriv alltid ut svaret.
+console.log('  Første wp-admin-side: status ' + h0.forste.status + (h0.forste.til ? ', sendt til ' + h0.forste.til : '') + '; etter nytt forsøk: ' + h0.status);
+sjekk('første wp-admin-side: svaret er skrevet ut (over)', true);
 let m = meny(h0.html);
 sjekk('hele menyen som før (WooCommerce og Kontrollpanel med)', m.punkter.some(p => p.id === 'toplevel_page_woocommerce') && m.punkter.some(p => p.id === 'menu-dashboard'), [h0.status, h0.til, m.punkter.map(p => p.id)]);
 

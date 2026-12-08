@@ -43,6 +43,7 @@ require_once AMENDO_SETTINGS_PATH . 'includes/katalog.php'; // 1.4.48: bestselge
 require_once AMENDO_SETTINGS_PATH . 'includes/kontakt.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/tilvalg.php';
 // Sist: laster modulene som er på, og de kan bruke alt over.
+require_once AMENDO_SETTINGS_PATH . 'includes/henteblokk-kode.php'; // 1.4.53: [amendo_henteblokk] alltid registrert i YayMail
 require_once AMENDO_SETTINGS_PATH . 'includes/moduler.php';
 
 /**

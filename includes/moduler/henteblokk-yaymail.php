@@ -10,11 +10,13 @@
  *
  * To veier, begge mot YayMail sitt API (kildekoden til 4.4.8):
  *
- *  1. KODEN [amendo_henteblokk], registrert for de samme e-postene som
- *     blokken (amendo_henteblokk_eposter()) med
- *     `yaymail_<e-post-id>_register_shortcodes` → $email->register_shortcodes().
- *     Butikken kan sette den i et tekstelement der den vil ha blokken. I
- *     redigeringen (eksempelordre) vises et eksempel.
+ *  1. KODEN [amendo_henteblokk]. Registrert i KJERNEN
+ *     (includes/henteblokk-kode.php) for alle YayMail-e-poster, også når
+ *     modulen er av, så den aldri står som tekst; derfra kalles
+ *     amendo_henteblokk_yaymail_kode() under. Den skriver blokken bare for
+ *     e-postene i amendo_henteblokk_eposter() og ordrer med hentefelt, ellers
+ *     ingenting. Butikken kan sette den i et tekstelement der den vil ha
+ *     blokken. I redigeringen (eksempelordre) vises et eksempel.
  *
  *  2. AUTOMATISK over ordretabellen når malen IKKE har koden og ikke et
  *     Hook-element med woocommerce_email_before_order_table: filteret
@@ -38,19 +40,6 @@ if (!defined('ABSPATH')) exit;
 /** Teksten i YayMail sin liste over koder. */
 const AMENDO_HENTEBLOKK_YAYMAIL_KODE = 'amendo_henteblokk';
 
-foreach (amendo_henteblokk_eposter() as $amendo_epost_id) {
-    add_action('yaymail_' . $amendo_epost_id . '_register_shortcodes', function($epost) {
-        if (!is_object($epost) || !method_exists($epost, 'register_shortcodes')) return;
-        $epost->register_shortcodes([[
-            'name'        => AMENDO_HENTEBLOKK_YAYMAIL_KODE,
-            'description' => 'Henting/levering og referanse (Amendo)',
-            'group'       => 'order_details',
-            'callback'    => 'amendo_henteblokk_yaymail_kode',
-        ]]);
-    });
-}
-unset($amendo_epost_id);
-
 /** Ordren og WooCommerce-e-posten fra YayMail sine data, eller [null, null]. */
 function amendo_henteblokk_yaymail_ordre($data) {
     $r = is_array($data) && is_array($data['render_data'] ?? null) ? $data['render_data'] : [];
@@ -67,6 +56,8 @@ function amendo_henteblokk_yaymail_ordre($data) {
 /** [amendo_henteblokk]: blokken, et eksempel i redigeringen, ellers ''. */
 function amendo_henteblokk_yaymail_kode($data = [], $atts = []) {
     [$ordre, $epost] = amendo_henteblokk_yaymail_ordre($data);
+    // Andre e-poster enn blokkens: ingenting, heller ikke i redigeringen.
+    if (is_object($epost) && isset($epost->id) && !in_array($epost->id, amendo_henteblokk_eposter(), true)) return '';
     if (!$ordre) {
         $eksempel = !empty($data['is_sample']) || !empty($data['render_data']['is_sample']);
         return $eksempel ? amendo_henteblokk_html(['type' => 'henting', 'linjer' => [['Henting', 'torsdag 3. desember kl. 10:00, Sentrum']]], 'margin:0;') : '';
