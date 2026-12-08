@@ -253,8 +253,14 @@ add_action('pre_get_posts', function($q) {
         $hva = sanitize_key(wp_unslash((string) $_GET['amendo_mangler']));
         if (!in_array($hva, ['bilde', 'pris', 'kategori'], true)) return;
         $ider = amendo_oversikt_produkter_mangler($hva, true);
-        $q->set('post__in', $ider ?: [0]);
         $q->set('post_status', 'publish');
+        // I WHERE for akkurat denne spørringen, ikke post__in: post__in for
+        // produkter ble nullstilt etter denne kroken (målt i Playground).
+        $liste = implode(',', array_map('intval', $ider ?: [0]));
+        add_filter('posts_where', function($where, $query) use ($q, $liste) {
+            global $wpdb;
+            return $query === $q ? $where . " AND {$wpdb->posts}.ID IN ($liste)" : $where;
+        }, 10, 2);
     }
     if ($type === 'shop_order' && isset($_GET['amendo_tellix'])) {
         $hva = sanitize_key(wp_unslash((string) $_GET['amendo_tellix']));
