@@ -168,7 +168,7 @@ add_action('rest_api_init', function() {
         $q = new WP_Query();
         $GLOBALS['wp_the_query'] = $q;
         $ider = $q->query(['post_type' => $type, 'post_status' => 'any', 'fields' => 'ids', 'posts_per_page' => -1]);
-        return ['ider' => array_map('intval', $ider), 'hpos' => false];
+        return ['ider' => array_map('intval', $ider), 'hpos' => false, 'post__in' => $q->get('post__in'), 'post_status' => $q->get('post_status')];
     });
 
     /**
@@ -183,17 +183,22 @@ add_action('rest_api_init', function() {
         $na = $util::custom_orders_table_usage_is_enabled();
         $vil = !empty($p['paa']);
         $sync = wc_get_container()->get('Automattic\WooCommerce\Internal\DataStores\Orders\DataSynchronizer');
+        $feil = null;
         if ($na !== $vil) {
-            if (!$sync->check_orders_table_exists()) $sync->create_database_tables();
-            update_option('woocommerce_custom_orders_table_data_sync_enabled', 'yes');
-            for ($i = 0; $i < 100; $i++) {
-                $batch = $sync->get_next_batch_to_process(50);
-                if (!$batch) break;
-                $sync->process_batch($batch);
+            try {
+                if (!$sync->check_orders_table_exists()) $sync->create_database_tables();
+                update_option('woocommerce_custom_orders_table_data_sync_enabled', 'yes');
+                for ($i = 0; $i < 100; $i++) {
+                    $batch = $sync->get_next_batch_to_process(50);
+                    if (!$batch) break;
+                    $sync->process_batch($batch);
+                }
+                update_option('woocommerce_custom_orders_table_enabled', $vil ? 'yes' : 'no');
+            } catch (Throwable $e) {
+                $feil = $e->getMessage();
             }
-            update_option('woocommerce_custom_orders_table_enabled', $vil ? 'yes' : 'no');
         }
-        return ['for' => $na, 'ventende' => (int) $sync->get_current_orders_pending_sync_count(), 'sync' => get_option('woocommerce_custom_orders_table_data_sync_enabled'), 'lagret' => get_option('woocommerce_custom_orders_table_enabled')];
+        return ['for' => $na, 'ventende' => (int) $sync->get_current_orders_pending_sync_count(), 'sync' => get_option('woocommerce_custom_orders_table_data_sync_enabled'), 'lagret' => get_option('woocommerce_custom_orders_table_enabled'), 'tabeller' => get_option('woocommerce_custom_orders_table_created'), 'feil' => $feil, 'wc' => defined('WC_VERSION') ? WC_VERSION : null];
     });
 
     /** Hvilken ordrelagring gjelder i DENNE forespørselen. */
@@ -236,7 +241,10 @@ add_action('rest_api_init', function() {
             if ($medBilde) $pr->set_image_id($bilde);
             $pr->set_category_ids($medKat ? [$kat] : []);
             $pr->update_meta_data('_amendo_test_1454', 1);
-            return $pr->save();
+            $id = $pr->save();
+            // set_post_thumbnail() avviser et vedlegg uten fil; en ekte butikk har filen.
+            if ($medBilde) update_post_meta($id, '_thumbnail_id', $bilde);
+            return $id;
         };
         $ut['produkt_ok'] = $lag('Komplett 1454', '100', true, true);
         $ut['uten_bilde'] = $lag('Uten bilde 1454', '100', false, true);

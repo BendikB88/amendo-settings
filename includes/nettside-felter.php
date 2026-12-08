@@ -3,7 +3,7 @@
  * Felter til nettsiden i /settings (1.4.54).
  *
  * ⚠⚠ TOM ELLER FALSK STANDARD = SOM I DAG. Feltene erstatter etter hvert
- * butikkfila (garcon-b2b/butikker/<id>.json) og miljøvariablene i Vercel.
+ * butikkfila i malen (butikker/<id>.json) og miljøvariablene i Vercel.
  * Frontenden bruker dem bare når de har en verdi. Standardene under er
  * valgt slik at en butikk som aldri fyller dem ut, får det samme som før:
  *
@@ -12,7 +12,7 @@
  *   design.farger           { bg, bgSecondary, bgTertiary, text, textSecondary,
  *                             accent, accentText, accentSecondary, border,
  *                             heroAccent, gold } — temaets 11 nøkler
- *                             (garcon-b2b src/themes/index.ts), hver '' eller
+ *                             (malens src/themes/index.ts), hver '' eller
  *                             #rgb/#rrggbb. '' = temaets farge.
  *   design.font_overskrift  { familie, url } — '' = temaets font. url bare
  *                           https (den havner i en CSS @import).
@@ -172,21 +172,31 @@ function amendo_nettside_settings(array $svar) {
 /** Fra $_POST (allerede wp_unslash-et). Bare med markøren `nettside_finnes`. */
 function amendo_nettside_lagre(array $post) {
     if (!isset($post['nettside_finnes'])) return;
+    // Hvert felt lagres bare når det er sendt: et skjema (eller en annen
+    // lagringsvei) uten feltet skal aldri tømme det — og aldri starte et bygg.
 
     // Lagret liste lik standarden (bare verten fra home_url) = tom, så en
     // flytting av WordPress følger med av seg selv.
-    $domener = amendo_nettside_domener_rens($post['butikk_domener'] ?? '');
-    $standard = amendo_nettside_vert((string) wp_parse_url(home_url(), PHP_URL_HOST));
-    if ($domener === [$standard]) $domener = [];
-    update_option('amendo_butikk_domener', $domener ? wp_json_encode($domener) : '');
+    if (array_key_exists('butikk_domener', $post)) {
+        $domener = amendo_nettside_domener_rens($post['butikk_domener']);
+        $standard = amendo_nettside_vert((string) wp_parse_url(home_url(), PHP_URL_HOST));
+        if ($domener === [$standard]) $domener = [];
+        update_option('amendo_butikk_domener', $domener ? wp_json_encode($domener) : '');
+    }
 
-    update_option('amendo_butikk_bransje', amendo_nettside_bransje_rens($post['butikk_bransje'] ?? ''));
+    if (array_key_exists('butikk_bransje', $post)) {
+        update_option('amendo_butikk_bransje', amendo_nettside_bransje_rens($post['butikk_bransje']));
+    }
 
-    $farger = amendo_nettside_farger_rens(is_array($post['design_farger'] ?? null) ? $post['design_farger'] : []);
-    update_option('amendo_design_farger', array_filter($farger) ? wp_json_encode($farger) : '');
+    if (is_array($post['design_farger'] ?? null)) {
+        $farger = amendo_nettside_farger_rens($post['design_farger']);
+        update_option('amendo_design_farger', array_filter($farger) ? wp_json_encode($farger) : '');
+    }
 
-    $font = amendo_nettside_font_rens(is_array($post['design_font'] ?? null) ? $post['design_font'] : []);
-    update_option('amendo_design_font_overskrift', ($font['familie'] !== '' || $font['url'] !== '') ? wp_json_encode($font) : '');
+    if (is_array($post['design_font'] ?? null)) {
+        $font = amendo_nettside_font_rens($post['design_font']);
+        update_option('amendo_design_font_overskrift', ($font['familie'] !== '' || $font['url'] !== '') ? wp_json_encode($font) : '');
+    }
 
     // Bare når bryterne er sendt (kortet har et skjult felt per bryter), så
     // et skjema uten dem aldri slår av beløpssikringen.

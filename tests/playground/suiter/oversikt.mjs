@@ -32,6 +32,9 @@ const rad = (html, id) => (html.match(new RegExp('<li class="amendo-sjekk[^"]*" 
 
 // ── Ordrelagringen ──────────────────────────────────────────────────────────
 console.log(`Ordrene lagres som ${MODUS}`);
+// Som hovedside: setup først. HPOS-byttet i den aller første forespørselen
+// mot en ny server tok ikke (WooCommerce er ikke ferdig installert da).
+await get('/amendo-test/v1/setup');
 let h = await hpos(HPOS);
 let modus = await get('/amendo-test/v1/v1454-modus');
 sjekk(`ordrelagringen er ${MODUS}`, modus.hpos === HPOS && h.ventende === 0, [modus, h]);
@@ -94,7 +97,7 @@ const linje = hva => (t.linjer || []).find(x => x.tekst === 'uten ' + hva);
 sjekk('produkter: linjer for bilde, pris og kategori med lenke til filteret', t.status === 'mangler' && ['bilde', 'pris', 'kategori'].every(h => linje(h)?.antall >= 1 && linje(h).lenke.includes('amendo_mangler=' + h)), t);
 for (const [hva, id] of [['bilde', D.uten_bilde], ['pris', D.uten_pris], ['kategori', D.uten_kategori]]) {
   l = await liste('product', 'amendo_mangler', hva);
-  sjekk(`produktlista med amendo_mangler=${hva}: med «uten ${hva}», uten det komplette og uten kladden`, l.ider.includes(id) && !l.ider.includes(D.produkt_ok) && !l.ider.includes(D.kladd), l.ider);
+  sjekk(`produktlista med amendo_mangler=${hva}: med «uten ${hva}», uten det komplette og uten kladden`, l.ider.includes(id) && !l.ider.includes(D.produkt_ok) && !l.ider.includes(D.kladd), [l, D]);
 }
 l = await liste('product', 'amendo_mangler', 'tull');
 sjekk('… ukjent verdi: ufiltrert (kladden med)', l.ider.includes(D.produkt_ok) && l.ider.includes(D.kladd), l.ider.length);
@@ -178,6 +181,8 @@ await skjema('valg', { valg: { live: 'angre' } });
 
 // ── Steng / åpne ────────────────────────────────────────────────────────────
 console.log('\nSteng for bestilling');
+// Hovedlagringen i Cache-delen skrev de stengte periodene fra skjemaet (som før).
+await klargjor({ stengte: [{ label: 'Inventar', fra: pluss(IDAG, 3), til: pluss(IDAG, 4), avdeling: 'Nord' }] });
 s = await skjema('steng', { handling: 'steng', steng_til: pluss(IDAG, 3) });
 let p = (s.perioder || []).find(x => x.label === 'Stengt fra Oversikt');
 sjekk('stengt for alle avdelinger fra i dag til datoen, tilbake med melding', p && p.fra === IDAG && p.til === pluss(IDAG, 3) && p.avdeling === '' && /oversikt=stengt/.test(s.til), [p, s.til]);

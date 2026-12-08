@@ -59,6 +59,9 @@ sjekk('lagring uten markøren: alt urørt', JSON.stringify([s2.butikk.domener, s
 await lagre({ nettside_finnes: '1', butikk_domener: 'butikk.no', butikk_bransje: 'bakeri', design_farger: s.design.farger, design_font: s.design.font_overskrift });
 s2 = await rest('settings');
 sjekk('markør uten drift-feltene: drift urørt (beløpssikringen slås aldri av ved et uhell)', JSON.stringify(s2.drift) === JSON.stringify(s.drift), s2.drift);
+await lagre({ nettside_finnes: '1' });
+s2 = await rest('settings');
+sjekk('markør uten noen av feltene: alt urørt', JSON.stringify([s2.butikk.domener, s2.butikk.bransje, s2.design.farger, s2.design.font_overskrift, s2.drift]) === JSON.stringify([s.butikk.domener, s.butikk.bransje, s.design.farger, s.design.font_overskrift, s.drift]), [s2.butikk.domener, s2.butikk.bransje, s2.design]);
 
 for (const [navn, font] of [
   ['javascript:', { familie: 'X', url: 'javascript:alert(1)' }],
