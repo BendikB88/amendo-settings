@@ -231,7 +231,7 @@ function amendo_mal_logo_felt() {
     ?>
     <input type="hidden" name="mal_finnes" value="1">
     <div class="amendo-field">
-        <label>Logo for lys bakgrunn</label>
+        <label>Logo for lys bakgrunn (mørk logo) <?php echo function_exists('amendo_nettside_bygg_merke') ? amendo_nettside_bygg_merke() : ''; ?></label>
         <div class="amendo-logo-upload">
             <?php if ($mork): ?>
                 <img class="avd-bilde-preview" src="<?php echo esc_url($mork); ?>" alt="" style="max-height:60px;max-width:200px;border:1px solid #e5e7eb;border-radius:6px;padding:4px;">
@@ -287,7 +287,7 @@ function amendo_mal_tema_felt() {
     <div class="amendo-card">
         <h2>Tema</h2>
         <div class="amendo-field">
-            <label for="design_tema">Tema på nettsiden</label>
+            <label for="design_tema">Tema på nettsiden <?php echo function_exists('amendo_nettside_bygg_merke') ? amendo_nettside_bygg_merke() : ''; ?></label>
             <input type="text" id="design_tema" name="design_tema" value="<?php echo esc_attr(get_option('amendo_design_tema', '')); ?>" placeholder="garcon">
             <p class="field-help">Nøkkelen til et av nettsidens temaer (f.eks. garcon eller bakeri). Tom = nettsidens eget valg.</p>
         </div>
@@ -301,12 +301,12 @@ function amendo_mal_levering_felt() {
     ?>
     <div class="amendo-grid-2">
         <div class="amendo-field">
-            <label for="levering_produkt_id">Leveringsprodukt (ID)</label>
+            <label for="levering_produkt_id">Leveringsprodukt (ID) <?php echo function_exists('amendo_nettside_bygg_merke') ? amendo_nettside_bygg_merke() : ''; ?></label>
             <input type="number" id="levering_produkt_id" name="levering_produkt_id" value="<?php echo esc_attr(get_option('amendo_levering_produkt_id', '')); ?>" min="1" placeholder="9747">
             <p class="field-help">Varen som legges i ordren ved levering med fast pris (modulen Levering). Prisen tas fra varen.</p>
         </div>
         <div class="amendo-field">
-            <label for="levering_pris">Pris til visning (kr)</label>
+            <label for="levering_pris">Pris til visning (kr) <?php echo function_exists('amendo_nettside_bygg_merke') ? amendo_nettside_bygg_merke() : ''; ?></label>
             <input type="text" id="levering_pris" name="levering_pris" value="<?php echo esc_attr(get_option('amendo_levering_pris', '')); ?>" inputmode="decimal" placeholder="200">
             <p class="field-help">Det kassen viser før ordren lages. Bør være lik prisen på varen.</p>
         </div>
@@ -339,7 +339,7 @@ function amendo_mal_henting_felt() {
     $par = implode("\n", array_map(function($p) { return $p['dato'] . ', ' . $p['tid']; }, amendo_henting_gamle_felter()));
     ?>
     <div class="amendo-field">
-        <label for="henting_gamle_felter">Felt fra den gamle kassen</label>
+        <label for="henting_gamle_felter">Felt fra den gamle kassen <?php echo function_exists('amendo_nettside_bygg_merke') ? amendo_nettside_bygg_merke() : ''; ?></label>
         <textarea id="henting_gamle_felter" name="henting_gamle_felter" rows="4" placeholder="leveringsdato, leveringstidspunkt"><?php echo esc_textarea($par); ?></textarea>
         <p class="field-help">Ett par per linje: datofelt, tidsfelt (Checkout Field Editor). Nettsiden leser dem bare, for å vise hentetid på eldre ordrer — den skriver aldri til dem.</p>
     </div>

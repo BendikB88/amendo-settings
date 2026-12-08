@@ -511,3 +511,13 @@
 .ks-sist { background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 8px; padding: 8px 12px; font-size: 13px; }
 /* B2B: ulagrede endringer i et kort (1.4.51) */
 .b2b-ulagret { display: inline-block; margin: 0 0 10px; padding: 4px 10px; border-radius: 6px; background: #fef3c7; border: 1px solid #f59e0b; color: #92400e; font-size: 12px; font-weight: 600; }
+
+/* 1.4.54: felter som bygges inn i nettsiden (includes/nettside-felter.php). */
+.amendo-bygg-merke { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 99px; background: #fef3c7; color: #92400e; font-size: 11px; font-weight: 500; vertical-align: middle; }
+.amendo-bygg-liste { margin: 4px 0 0; padding-left: 18px; list-style: disc; }
+.amendo-bygg-liste li { margin: 4px 0; }
+.amendo-bygg-logo { max-height: 28px; max-width: 120px; vertical-align: middle; border: 1px solid #e5e7eb; border-radius: 4px; padding: 2px; }
+.amendo-bygg-status { font-size: 13px; color: #374151; margin-top: 8px; }
+.amendo-temafarge { position: relative; }
+.amendo-temafarge input { padding-left: 34px; font-family: monospace; }
+.amendo-fargeprove { position: absolute; left: 8px; bottom: 9px; width: 18px; height: 18px; border-radius: 4px; border: 1px solid #d1d5db; }

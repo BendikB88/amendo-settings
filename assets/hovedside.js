@@ -42,6 +42,14 @@ jQuery(function($) {
     leggTilGruppe('annet', 'Annet', $faner.filter(function() { return !brukt[String($(this).data('tab'))]; }));
     $skjema.find('.amendo-tabs').addClass('amendo-tabs-tom');
 
+    // 1.4.54: uten #fane eller ?tab= i adressen åpner siden Oversikt (der
+    // butikkbrukerne havner etter innlogging). Et valg i adressen går foran.
+    var valgtIAdressen = /^#[a-z0-9_-]+$/i.test(window.location.hash || '') || /[?&]tab=[^&#]/.test(window.location.search || '');
+    if (!valgtIAdressen) {
+        var $oversikt = $faner.filter(function() { return String($(this).data('tab')) === 'oversikt'; }).first();
+        if ($oversikt.length) $oversikt.trigger('click');
+    }
+
     // Mobil: nedtrekkslisten følger aktiv fane, og bytter fane.
     var synk = function() { $velg.val(String($skjema.find('.amendo-tab.active').first().data('tab') || '')); };
     $(document).on('click', '.amendo-tab', synk);

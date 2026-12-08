@@ -113,3 +113,35 @@
     .amendo-sidemeny-velg { display: block; width: 100%; max-width: none; padding: 8px; font-size: 15px; }
     .amendo-sok-treff { right: 0; }
 }
+
+/* 1.4.54: Oversikt (includes/moduler/hovedside-oversikt.php). */
+.amendo-prikk { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
+.amendo-prikk-gronn { background: #16a34a; }
+.amendo-prikk-rod { background: #dc2626; }
+.amendo-oversikt-steng { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.amendo-oversikt-steng label { font-size: 13px; }
+.amendo-oversikt-idag { border-collapse: collapse; width: 100%; font-size: 13px; }
+.amendo-oversikt-idag th, .amendo-oversikt-idag td { text-align: left; padding: 6px 12px 6px 0; border-bottom: 1px solid #f3f4f6; }
+.amendo-oversikt-idag td + td, .amendo-oversikt-idag th + th { text-align: right; }
+.amendo-sjekkliste { margin: 0; padding: 0; list-style: none; }
+.amendo-sjekk { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid #f3f4f6; }
+.amendo-sjekk-ikon { width: 16px; text-align: center; font-weight: 700; }
+.amendo-sjekk-ok .amendo-sjekk-ikon, .amendo-sjekk-ferdig .amendo-sjekk-ikon { color: #16a34a; }
+.amendo-sjekk-mangler .amendo-sjekk-ikon { color: #dc2626; }
+.amendo-sjekk-ukjent .amendo-sjekk-ikon, .amendo-sjekk-info .amendo-sjekk-ikon { color: #d97706; }
+.amendo-sjekk-skjult, .amendo-sjekk-ikke_aktuelt { color: #9ca3af; }
+.amendo-sjekk-antall { min-width: 22px; padding: 0 6px; border-radius: 99px; background: #f3f4f6; text-align: center; font-weight: 600; }
+.amendo-sjekk-mangler .amendo-sjekk-antall { background: #fee2e2; color: #991b1b; }
+.amendo-sjekk-tittel { font-weight: 500; }
+.amendo-sjekk-tekst { color: #6b7280; font-size: 13px; }
+.amendo-sjekk-lenke { margin-left: auto; }
+.amendo-sjekk-valg .button-link { margin-left: 8px; }
+.amendo-sjekk-linjer { flex-basis: 100%; margin: 2px 0 0 26px; padding: 0; list-style: none; font-size: 13px; }
+.amendo-sjekk-linjer li { margin: 2px 0; }
+.amendo-sjekk-linjer .amendo-sjekk-info { color: #6b7280; }
+.amendo-oversikt-oppsett > summary { cursor: pointer; list-style: none; }
+.amendo-oversikt-oppsett > summary h2 { display: inline; }
+.amendo-oversikt-oppsett > summary::before { content: '▸ '; }
+.amendo-oversikt-oppsett[open] > summary::before { content: '▾ '; }
+.amendo-snarveier { display: flex; flex-wrap: wrap; gap: 8px; }
+.amendo-oversikt-bygg { font-size: 13px; line-height: 1.7; }

@@ -25,13 +25,15 @@
 if (!defined('ABSPATH')) exit;
 
 require_once __DIR__ . '/hovedside-meny.php';
+require_once __DIR__ . '/hovedside-oversikt.php'; // 1.4.54
 
 /**
  * Gruppene i sidemenyen, i rekkefølge: nøkkel => [navn, fanene i rekkefølge].
  * «Nettbutikk» har ingen faner ennå (plass til frontend-status), og vises
- * derfor ikke. Oversikt kommer i 1.4.54.
+ * derfor ikke. Oversikt (1.4.54) står øverst og er fanen siden åpner med.
  */
 const AMENDO_HOVEDSIDE_GRUPPER = [
+    'oversikt'   => ['Oversikt', ['oversikt']],
     'butikk'     => ['Butikk', ['butikk', 'kontakt', 'sosiale', 'om-oss']],
     'utseende'   => ['Utseende', ['design', 'forside', 'meny', 'sesong', 'produktvisning']],
     'bestilling' => ['Bestilling og levering', ['avdelinger', 'levering', 'wolt']],

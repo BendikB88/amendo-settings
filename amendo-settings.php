@@ -2,14 +2,14 @@
 /**
  * Plugin Name: Amendo Innstillinger
  * Description: Innstillinger for butikk, design, kontakt, avdelinger og meny
- * Version: 1.4.53
+ * Version: 1.4.54
  * Update URI: false
  * Author: Amendo
  */
 
 if (!defined('ABSPATH')) exit;
 
-define('AMENDO_SETTINGS_VERSION', '1.4.53');
+define('AMENDO_SETTINGS_VERSION', '1.4.54');
 define('AMENDO_SETTINGS_PATH', plugin_dir_path(__FILE__));
 define('AMENDO_SETTINGS_URL', plugin_dir_url(__FILE__));
 
@@ -33,6 +33,8 @@ require_once AMENDO_SETTINGS_PATH . 'includes/kategorivelger.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/leveringsregler.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/helsebygget.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/mal.php';
+require_once AMENDO_SETTINGS_PATH . 'includes/nettside-felter.php'; // 1.4.54: domener, bransje, farger, font, drift
+require_once AMENDO_SETTINGS_PATH . 'includes/bygg.php';           // 1.4.54: nytt bygg via deploy hook
 require_once AMENDO_SETTINGS_PATH . 'includes/instagram.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/kundefelter.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/nocache.php';
@@ -145,6 +147,8 @@ add_action('admin_post_amendo_save_settings', function() {
 
     // Feltene til den felles malen (1.4.23) — se includes/mal.php.
     amendo_mal_lagre($_POST);
+    // 1.4.54 — se includes/nettside-felter.php.
+    amendo_nettside_lagre($_POST);
 
     // Instagram-token (1.4.25) — se includes/instagram.php.
     amendo_instagram_lagre($_POST);
@@ -488,6 +492,8 @@ function amendo_get_settings() {
     // Den felles malen (1.4.23): moduler_kjente og de nye feltene, tomme til
     // de fylles ut — se includes/mal.php.
     $svar = amendo_mal_settings($svar);
+    // 1.4.54: domener, bransje, farger, font og drift — se includes/nettside-felter.php.
+    $svar = amendo_nettside_settings($svar);
 
     // Modulene som er på legger til sine felter her.
     return apply_filters('amendo_settings_svar', $svar);
@@ -590,7 +596,7 @@ function amendo_settings_page() {
                 <div class="amendo-card">
                     <h2>Butikkinformasjon</h2>
                     <div class="amendo-field">
-                        <label>Firmanavn</label>
+                        <label>Firmanavn <?php echo amendo_nettside_bygg_merke(); ?></label>
                         <input type="text" name="butikk_navn" value="<?php echo esc_attr($butikk_navn); ?>" placeholder="Hansen Bakeri AS">
                     </div>
                     <div class="amendo-field">
@@ -603,7 +609,7 @@ function amendo_settings_page() {
                         <p class="field-help">Vises i footeren og på kontaktsiden. La stå tom for å skjule linjen.</p>
                     </div>
                     <div class="amendo-field">
-                        <label>Logo</label>
+                        <label>Logo <?php echo function_exists('amendo_nettside_bygg_merke') ? amendo_nettside_bygg_merke() : ''; ?></label>
                         <div class="amendo-logo-upload">
                             <?php if ($butikk_logo): ?>
                                 <img id="logo-preview" src="<?php echo esc_url($butikk_logo); ?>" alt="Logo" style="max-height:60px;max-width:200px;border:1px solid #e5e7eb;border-radius:6px;padding:4px;">
@@ -618,6 +624,8 @@ function amendo_settings_page() {
                     <?php amendo_mal_logo_felt(); // 1.4.23 — se includes/mal.php ?>
                 </div>
 
+                <?php amendo_nettside_kort(); // 1.4.54 — se includes/nettside-felter.php ?>
+
                 <?php amendo_mal_butikk_kort(); ?>
 
                 <?php amendo_instagram_kort(); // 1.4.25 ?>
@@ -629,11 +637,14 @@ function amendo_settings_page() {
                         <input type="url" id="frontend_url" name="frontend_url" value="<?php echo esc_attr($frontend_url); ?>" placeholder="https://butikk-frontend.vercel.app">
                         <p class="field-help">Nettsiden som viser butikken. Må begynne med https://. Når innstillingene lagres, bes den om å hente nytt innhold.</p>
                     </div>
+                    <p class="amendo-bygg-status"><?php echo amendo_bygg_status_html(); // 1.4.54 ?></p>
                 </div>
 
                 <?php amendo_hemmelighet_kort('revalidering'); ?>
 
                 <?php amendo_hemmelighet_kort('kasse'); ?>
+
+                <?php amendo_nettside_drift_kort(); ?>
             </div>
 
             <!-- DESIGN -->
@@ -658,6 +669,7 @@ function amendo_settings_page() {
                     </div>
                 </div>
                 <?php amendo_mal_tema_felt(); ?>
+                <?php amendo_nettside_design_kort(); ?>
             </div>
 
             <!-- KONTAKT -->
@@ -665,11 +677,11 @@ function amendo_settings_page() {
                 <div class="amendo-card">
                     <h2>Kontaktinformasjon</h2>
                     <div class="amendo-field">
-                        <label>Telefon</label>
+                        <label>Telefon <?php echo function_exists('amendo_nettside_bygg_merke') ? amendo_nettside_bygg_merke() : ''; ?></label>
                         <input type="tel" name="kontakt_telefon" value="<?php echo esc_attr($telefon); ?>" placeholder="+47 123 45 678">
                     </div>
                     <div class="amendo-field">
-                        <label>E-post</label>
+                        <label>E-post <?php echo function_exists('amendo_nettside_bygg_merke') ? amendo_nettside_bygg_merke() : ''; ?></label>
                         <input type="email" name="kontakt_epost" value="<?php echo esc_attr($epost); ?>" placeholder="post@bakeri.no">
                     </div>
                     <?php amendo_kontakt_felt(); // 1.4.34, se includes/kontakt.php ?>

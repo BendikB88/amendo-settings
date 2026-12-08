@@ -99,13 +99,14 @@ html = await side();
 sjekk('sidemenyen, søket og gruppene som JSON', html.includes('<nav class="amendo-sidemeny"') && html.includes('id="amendo-sok"') && html.includes('id="amendo-hovedside-grupper"'));
 sjekk('hovedside-klassen på siden og fanen Versjon og logg', html.includes('class="amendo-wrap amendo-hovedside"') && html.includes('data-tab="system"') && html.includes('id="tab-system"'));
 const FANER_PÅ = faneliste(html);
-sjekk('alle fanene er der, B2B med (og ikke Wolt eller Bedriftspakker)', ['b2b', 'system', ...FANER_AV].every(f => FANER_PÅ.includes(f)) && !FANER_PÅ.includes('wolt') && !FANER_PÅ.includes('bedriftspakker'), FANER_PÅ);
+sjekk('alle fanene er der, Oversikt og B2B med (og ikke Wolt eller Bedriftspakker)', ['oversikt', 'b2b', 'system', ...FANER_AV].every(f => FANER_PÅ.includes(f)) && !FANER_PÅ.includes('wolt') && !FANER_PÅ.includes('bedriftspakker'), FANER_PÅ);
 
 // En fane ingen gruppe kjenner (en ny modul), skal ikke forsvinne.
 const medUkjent = html.replace('<div class="amendo-tabs">', '<div class="amendo-tabs"><button type="button" class="amendo-tab" data-tab="ukjent">Ukjent</button>');
 x = await dom(medUkjent, 'http://localhost/wp-admin/admin.php?page=amendo-settings');
 const grupper = x.qa('.amendo-sidemeny .amendo-gruppe').map(g => [g.getAttribute('data-gruppe'), [...g.querySelectorAll('.amendo-tab')].map(b => b.getAttribute('data-tab'))]);
-sjekk('gruppene i rekkefølge, med fanene i rekkefølge', JSON.stringify(grupper) === JSON.stringify([
+sjekk('gruppene i rekkefølge, med fanene i rekkefølge (Oversikt øverst fra 1.4.54)', JSON.stringify(grupper) === JSON.stringify([
+  ['oversikt', ['oversikt']],
   ['butikk', ['butikk', 'kontakt', 'sosiale', 'om-oss']],
   ['utseende', ['design', 'forside', 'meny', 'sesong', 'produktvisning']],
   ['bestilling', ['avdelinger', 'levering']],
@@ -113,15 +114,15 @@ sjekk('gruppene i rekkefølge, med fanene i rekkefølge', JSON.stringify(grupper
   ['system', ['moduler', 'system']],
   ['annet', ['ukjent']],
 ]), grupper);
-sjekk('gruppenavnene', JSON.stringify(x.qa('.amendo-gruppe-navn').map(n => n.textContent)) === JSON.stringify(['Butikk', 'Utseende', 'Bestilling og levering', 'Bedrift', 'System', 'Annet']));
+sjekk('gruppenavnene', JSON.stringify(x.qa('.amendo-gruppe-navn').map(n => n.textContent)) === JSON.stringify(['Oversikt', 'Butikk', 'Utseende', 'Bestilling og levering', 'Bedrift', 'System', 'Annet']));
 sjekk('Wolt av: ikke i menyen; Nettbutikk (ingen faner ennå) vises ikke', !x.q('.amendo-tab[data-tab="wolt"]') && !x.q('.amendo-gruppe[data-gruppe="nettbutikk"]'));
 sjekk('hver fane nøyaktig én gang, ingen igjen i raden (skjult)', x.qa('.amendo-tab').length === FANER_PÅ.length + 1 && x.q('.amendo-tabs').children.length === 0 && x.q('.amendo-tabs').classList.contains('amendo-tabs-tom'));
-sjekk('Butikk aktiv som standard', aktiv(x) === 'butikk', aktiv(x));
+sjekk('Oversikt aktiv som standard (1.4.54; uten #fane eller ?tab= i adressen)', aktiv(x) === 'oversikt' && x.q('#tab-oversikt').classList.contains('active'), aktiv(x));
 x.q('.amendo-sidemeny .amendo-tab[data-tab="levering"]').click();
 await vent();
 sjekk('klikk i sidemenyen: panelet og amendo_fane', aktiv(x) === 'levering' && x.q('#tab-levering').classList.contains('active') && !x.q('#tab-butikk').classList.contains('active') && fane(x) === 'levering');
 const velg = x.q('.amendo-sidemeny-velg');
-sjekk('mobil: nedtrekkslisten har gruppene og alle fanene, og følger aktiv fane', velg.querySelectorAll('optgroup').length === 6 && velg.querySelectorAll('option').length === FANER_PÅ.length + 1 && velg.value === 'levering', [velg.querySelectorAll('option').length, velg.value]);
+sjekk('mobil: nedtrekkslisten har gruppene og alle fanene, og følger aktiv fane', velg.querySelectorAll('optgroup').length === 7 && velg.querySelectorAll('option').length === FANER_PÅ.length + 1 && velg.value === 'levering', [velg.querySelectorAll('option').length, velg.value]);
 velg.value = 'avdelinger';
 velg.dispatchEvent(new x.w.Event('change', { bubbles: true }));
 await vent();
@@ -220,7 +221,7 @@ sjekk('«moduler» har hovedside, og moduler_kjente har nøkkelen sist', setting
 sjekk('/leveringsregler likt', JSON.stringify(reglerFør) === JSON.stringify(reglerPå), Object.keys(reglerFør).filter(k => JSON.stringify(reglerFør[k]) !== JSON.stringify(reglerPå[k])));
 
 // ── Kildekoden ──────────────────────────────────────────────────────────────
-const kilde = ['includes/moduler/hovedside.php', 'includes/moduler/hovedside-meny.php', 'assets/hovedside.js'].map(f => readFileSync(resolve(REPO, f), 'utf8')).join('\n');
+const kilde = ['includes/moduler/hovedside.php', 'includes/moduler/hovedside-meny.php', 'includes/moduler/hovedside-oversikt.php', 'assets/hovedside.js'].map(f => readFileSync(resolve(REPO, f), 'utf8')).join('\n');
 sjekk('ingen butikknavn, ingen $.trim (jQuery 4), ingen error_log, ingen register_rest_route', !/garcon|garçon|aanerud|emmk/i.test(kilde) && !/\$\.trim\(/.test(kilde) && !/error_log\(/.test(kilde) && !/register_rest_route/.test(kilde));
 
 await klargjor({ moduler: [] });

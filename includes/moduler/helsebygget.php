@@ -47,7 +47,7 @@ function amendo_hb_navn_kort() {
         <h2>Inngangen</h2>
         <input type="hidden" name="helsebygget_navn_finnes" value="1">
         <div class="amendo-field">
-            <label for="helsebygget_navn">Navn på nettsiden</label>
+            <label for="helsebygget_navn">Navn på nettsiden <?php echo function_exists('amendo_nettside_bygg_merke') ? amendo_nettside_bygg_merke() : ''; ?></label>
             <input type="text" id="helsebygget_navn" name="helsebygget_navn" value="<?php echo esc_attr(get_option('amendo_helsebygget_navn', '')); ?>" placeholder="Helsebygget" maxlength="60">
             <p class="field-help">Det kundene ser, f.eks. «Helsebygget». Tom = nettsidens eget navn. Hentestedet er avdelingen med inngangen «Helsebygget» (under Avdelinger).</p>
         </div>
