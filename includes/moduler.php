@@ -113,6 +113,12 @@ function amendo_moduler_alle() {
             'beskrivelse' => 'Pakker til landingssiden for bedrifter (kakeabonnement, faste leveranser og møtemat) med pris fra dagens priser. Med B2B på kan søknaden ha valgt pakke og selgerkode.',
             'fil'         => 'includes/moduler/bedriftspakker.php',
         ],
+        'henteblokk' => [
+            'navn'        => 'Henting og levering i e-post',
+            'ikon'        => '📅',
+            'beskrivelse' => '«Henting: torsdag 3. desember kl. 10:00, Sentrum» (eller «Levering: …» med adressen) og referansen øverst i e-postene Ny ordre, Behandler ordre, Fullført og På vent, og i PDF-fakturaen og pakkseddelen fra WP Overnight PDF Invoices & Packing Slips. Bare for ordrer fra den nye kassen (med _leveringstype, _hentedato, _hentetid eller _hentested).',
+            'fil'         => 'includes/moduler/henteblokk.php',
+        ],
     ];
 }
 

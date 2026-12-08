@@ -70,7 +70,9 @@ const KUNDER = [
   k('T22', 'post.faktura@veidekke.no', '911000022', 'Punktum Foer AS'),
   k('T23', 'faktura-mottak@skanska.no', '911000023', 'Bindestrek Etter AS'),
   k('T24', 'e-faktura@nordea.no', '911000024', 'Bindestrek Foer AS'),
-  k('T25', 'ØKONOMI@aker.no', '911000025', 'Okonomi Store AS'),
+  // Ikke «ØKONOMI@»: is_email() godtar ikke Ø i lokaldelen, så den blir «uten_epost»
+  // (også manuell, uten konto og e-post) før fakturasjekken.
+  k('T25', 'OKONOMI@aker.no', '911000025', 'Okonomi Store AS'),
   k('T26', 'okonomi@equinor.no', '911000026', 'Okonomi AS'),
   k('T27', 'regnskap@telenor.no', '911000027', 'Regnskap AS'),
   // ⚠ En PERSON med faktura i tittelen skal fortsatt faa kontoen sin:
@@ -88,7 +90,7 @@ await opt({ amendo_kasse_secret: SECRET, amendo_frontend_url: 'https://front.exa
 await klargjor({ ...TELLIX, kunder: KUNDER, liste_slett: true, nullstill: true });
 await k1429({ nullstill: true, slett_epost: ['ekte@firma.no', 'ny1@bk.no', 'ny6@bk.no', 'finnes@bk.no', 'ola@minebilag.com', 'faktura@ebilag.com', 'inn@mottak.basware.com',
     'faktura@linstow.no', 'invoice@dynea.com', 'fakturamottak@obos.no', 'faktura@storebrand.no', 'post.faktura@veidekke.no', 'faktura-mottak@skanska.no',
-    'e-faktura@nordea.no', 'økonomi@aker.no', 'okonomi@equinor.no', 'regnskap@telenor.no', 'fakturaansvarlig@hent.no', 'ole.fakturasjef@backe.no'], brukere: [
+    'e-faktura@nordea.no', 'okonomi@aker.no', 'okonomi@equinor.no', 'regnskap@telenor.no', 'fakturaansvarlig@hent.no', 'ole.fakturasjef@backe.no'], brukere: [
   { epost: 'bedrift@bk.no' }, { epost: 'privat@bk.no' }, { epost: 'to@bk.no' }, { epost: 'annen@bk.no' }, { epost: 'falsk@bk.no' },
   { epost: 'avvist@bk.no', meta: { _b2b_status: 'avvist' } }, { epost: 'soknad@bk.no' }, { epost: 'login@bk.no', passord: 'Riktig-passord-1' },
   { epost: 'wplogin@bk.no' }, { epost: 'butikk@bk.no', rolle: 'shop_manager' }, { epost: 'kobl@bk.no', meta: { _tellixCustomerId: 'T2' } }, { epost: 'av@bk.no' },
@@ -158,7 +160,7 @@ t = await tilstand();
 sjekk('jobben slått på: planlagt, ingen grunnlinje ennå', svar(r.til) === 'lagret' && t.planlagt && t.kjente === null, t);
 r = await jobb();
 t = await tilstand();
-sjekk('første kjøring: grunnlinje med alle 17 Tellix-kundene (1.4.48: T15–T17 for fakturamottakene), ingen kontoer', r.svar?.status === 'grunnlinje' && r.svar.antall === 17 && t.kjente.length === 17 && (await m1('ekte@firma.no')) === null, [r, t.kjente]);
+sjekk('første kjøring: grunnlinje med alle 29 Tellix-kundene (1.4.48: T15–T17 for fakturamottakene, 1.4.51: T18–T29 for fakturaadressene), ingen kontoer', r.svar?.status === 'grunnlinje' && r.svar.antall === 29 && t.kjente.length === 29 && (await m1('ekte@firma.no')) === null, [r, t.kjente]);
 await k1429({ brukere: [{ epost: 'finnes@bk.no' }] });
 const NYE = [
   k('N1', 'ny1@bk.no', '911100001', 'Ny En AS', { phone: '+4799990001' }),
@@ -236,7 +238,7 @@ sjekk('1.4.48: fakturamottak (ebilag.com med store bokstaver, underdomene av bas
 const FAKTURAADRESSER = ['T18', 'T19', 'T20', 'T21', 'T22', 'T23', 'T24', 'T25', 'T26', 'T27'];
 sjekk('1.4.51: Garcon sine tre — faktura@linstow.no, invoice@dynea.com, fakturamottak@obos.no → manuell:fakturaadresse',
   ['T18', 'T19', 'T20'].every(id => h(id) === 'manuell:fakturaadresse'), ['T18', 'T19', 'T20'].map(id => h(id)));
-sjekk('1.4.51: store bokstaver, punktum foer, bindestrek etter og foer, økonomi/okonomi/regnskap → manuell:fakturaadresse',
+sjekk('1.4.51: store bokstaver, punktum foer, bindestrek etter og foer, OKONOMI/okonomi/regnskap → manuell:fakturaadresse',
   ['T21', 'T22', 'T23', 'T24', 'T25', 'T26', 'T27'].every(id => h(id) === 'manuell:fakturaadresse'),
   ['T21', 'T22', 'T23', 'T24', 'T25', 'T26', 'T27'].map(id => h(id)));
 sjekk('1.4.51: en PERSON med faktura i tittelen inviteres som foer (hele ledd, ikke delstreng)',
@@ -295,12 +297,12 @@ sjekk('N1: e-posten sendt nå', p.resultat.N1 === 'invitert' && (await m1('ny1@b
 sjekk('6 e-poster til sammen (ny6, ekte, ny1, ola@minebilag og 1.4.51: de to personene)', t.epost.length === 6 && t.epost.some(e => e.til[0] === 'ola@minebilag.com'), t.epost.map(e => e.til[0]));
 // 1.4.51: det harde kravet. Ingen konto, ingen e-post — og PERSONENE fikk sin.
 const fa = await meta('faktura@linstow.no', 'invoice@dynea.com', 'fakturamottak@obos.no', 'faktura@storebrand.no',
-  'post.faktura@veidekke.no', 'faktura-mottak@skanska.no', 'e-faktura@nordea.no', 'økonomi@aker.no',
+  'post.faktura@veidekke.no', 'faktura-mottak@skanska.no', 'e-faktura@nordea.no', 'okonomi@aker.no',
   'okonomi@equinor.no', 'regnskap@telenor.no');
 sjekk('1.4.51: ingen konto laget for noen av de ti fakturaadressene',
   Object.values(fa).every(v => v === null), Object.entries(fa).filter(([, v]) => v !== null).map(([e]) => e));
-sjekk('1.4.51: INGEN e-post til en adresse som begynner med faktura@ (eller invoice@, regnskap@, økonomi@)',
-  !t.epost.some(e => /^(faktura|fakturamottak|invoice|regnskap|okonomi|økonomi|e-faktura|post\.faktura)[.-]?/i.test(String(e.til[0]).split('@')[0])),
+sjekk('1.4.51: INGEN e-post til noen av de ti fakturaadressene',
+  !t.epost.some(e => Object.keys(fa).includes(String(e.til[0]).toLowerCase())),
   t.epost.map(e => e.til[0]));
 sjekk('1.4.51: alle ti staar i manuell-lista med grunnen fakturaadresse',
   FAKTURAADRESSER.every(id => t.manuell[id]?.grunn === 'fakturaadresse'),

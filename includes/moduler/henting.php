@@ -127,13 +127,15 @@ function amendo_henting_kolonne($kolonne, $ordre) {
 add_action('manage_woocommerce_page_wc-orders_custom_column', 'amendo_henting_kolonne', 10, 2);
 add_action('manage_shop_order_posts_custom_column', 'amendo_henting_kolonne', 10, 2);
 
-// E-postene, til både butikk og kunde.
-add_action('woocommerce_email_order_meta', function($ordre, $til_admin = false, $ren_tekst = false) {
+// E-postene, til både butikk og kunde. Med modulen `henteblokk` på (1.4.52)
+// står hele blokken i de vanlige e-postene, og da ikke linjen i tillegg.
+add_action('woocommerce_email_order_meta', function($ordre, $til_admin = false, $ren_tekst = false, $epost = null) {
+    if (function_exists('amendo_henteblokk_i_epost') && amendo_henteblokk_i_epost($ordre, $epost)) return;
     $linje = amendo_hentelinje($ordre);
     if ($linje === null) return;
     if ($ren_tekst) echo "\n" . $linje . "\n";
     else echo '<p class="amendo-hentelinje"><strong>' . esc_html($linje) . '</strong></p>';
-}, 10, 3);
+}, 10, 4);
 
 /**
  * WP Overnight Order List — samme krok som snutten «Legg til felt i print».

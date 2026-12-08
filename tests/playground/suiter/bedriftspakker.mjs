@@ -54,7 +54,7 @@ sjekk('… og ingenting om pakker på brukeren', t.brukere[id('av')].onske === '
 let html = await side();
 sjekk('ingen fane, ingen Pakke-kolonne i Søknader', !html.includes('data-tab="bedriftspakker"') && !html.includes('<th>Pakke</th>'));
 let s = await get('/amendo-settings/v1/settings');
-sjekk('/settings: ikke i moduler, sist i moduler_kjente', !s.moduler.includes('bedriftspakker') && s.moduler_kjente.at(-1) === 'bedriftspakker', [s.moduler, s.moduler_kjente]);
+sjekk('/settings: ikke i moduler, i moduler_kjente etter sporing', !s.moduler.includes('bedriftspakker') && s.moduler_kjente.indexOf('bedriftspakker') === s.moduler_kjente.indexOf('sporing') + 1, [s.moduler, s.moduler_kjente]);
 
 await sett({ amendo_moduler: ['b2b', 'bedriftspakker'] });
 

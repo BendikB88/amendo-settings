@@ -14,6 +14,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { B, REPO, get, sjekk, ferdig } from '../lib/felles.mjs';
+// Versjonen som kjører (migreringen sammenligner med AMENDO_SETTINGS_VERSION), ikke en fast verdi.
+const VERSJON = readFileSync(resolve(REPO, 'amendo-settings.php'), 'utf8').match(/define\(\s*'AMENDO_SETTINGS_VERSION'\s*,\s*'([^']+)'/)[1];
 
 const opt = o => get('/amendo-test/v1/opt', o);
 const klargjor = body => get('/amendo-test/v1/v1414-klargjor', body);
@@ -52,7 +54,7 @@ const migrer = async (oppsett) => { const s = await spor(oppsett); return { ...(
 const HEX = 'a'.repeat(64);
 let t = await migrer({});
 sjekk('ny installasjon (ingen spor, ingen oppdateringssjekk): av', t.ryddet && t.bryter === '' && t.modus === 'wp', t);
-sjekk('… og versjonen lagres (amendo_settings_versjon)', t.versjon === '1.4.46', t.versjon);
+sjekk('… og versjonen lagres (amendo_settings_versjon)', t.versjon === VERSJON, t.versjon);
 t = await migrer({ oppdatering: '1.4.22', options: { amendo_helsebygget_ansatte: JSON.stringify([{ id: 'a1', navn: 'Linda', pin: HEX, v: 1 }, { id: 'a2', navn: 'Admin', pin: 'b'.repeat(64), v: 1 }]) } });
 sjekk('Garçon fra 1.4.22 (oppdateringssjekken sier 1.4.22, PIN-ene med gammel hash): av', t.bryter === '', t);
 t = await migrer({ options: { amendo_helsebygget_ansatte: JSON.stringify([{ id: 'a1', navn: 'Linda', pin: HEX, v: 1 }]) } });
@@ -63,7 +65,7 @@ t = await migrer({ oppdatering: '1.4.29' });
 sjekk('fra 1.4.29 (oppdateringssjekken): på', t.bryter === '1' && t.modus === 'front', t);
 t = await migrer({ oppdatering: '1.4.45' });
 sjekk('fra 1.4.45 (oppdateringssjekken): på', t.bryter === '1', t);
-t = await migrer({ oppdatering: '1.4.46' });
+t = await migrer({ oppdatering: VERSJON });
 sjekk('oppdateringssjekken sier denne versjonen (ikke hvor den kom fra): teller ikke', t.bryter === '', t);
 
 const SPOR = [
@@ -80,7 +82,7 @@ for (const [navn, oppsett] of SPOR) {
   t = await migrer(oppsett);
   sjekk(`spor: ${navn} → på`, t.bryter === '1', t);
 }
-t = await migrer({ options: { amendo_tellix_kopi_versjon: '1.4.46' } });
+t = await migrer({ options: { amendo_tellix_kopi_versjon: VERSJON } });
 sjekk('amendo_tellix_kopi_versjon skrevet av denne versjonen: teller ikke', t.bryter === '', t);
 t = await migrer({ oppdatering: '1.4.22', options: { amendo_b2b_velkomst: { emne: 'x' } } });
 sjekk('oppdateringssjekken 1.4.22, men spor fra 1.4.29: på (den trygge retningen for en front med siden)', t.bryter === '1', t);
