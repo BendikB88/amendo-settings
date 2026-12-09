@@ -98,6 +98,11 @@ r = await api('PUT', { url: HOOK }, 'shop_manager');
 sjekk('butikkansvarlig: 403, ikke lagret', r.status === 403 && (await bygg()).lagret === null, r.status);
 r = await api('GET', null, 'shop_manager');
 sjekk('butikkansvarlig kan heller ikke lese status: 403', r.status === 403, r.status);
+// 1.4.55: som de andre /nettbutikk/*-rutene — administrator bare med applikasjonspassord eller amendo-login.
+r = await api('PUT', { url: HOOK }, 'admin_kapsel');
+sjekk('administrator innlogget i wp-admin (kapsel, uten applikasjonspassord): 403, ikke lagret', r.status === 403 && r.data?.code === 'amendo_klargjor_applikasjonspassord' && (await bygg()).lagret === null, [r.status, r.data]);
+r = await api('GET', null, 'admin_kapsel');
+sjekk('… og kan ikke lese status: 403', r.status === 403, r.status);
 for (const [navn, url] of [
   ['http', HOOK.replace('https:', 'http:')],
   ['annen vert', 'https://example.com/v1/integrations/deploy/x/y'],
@@ -189,6 +194,72 @@ b = await bygg({ kjor: true });
 sjekk('uten hook: ingen jobb og ingen kall', b.om === null && (b.kall || []).length === 0 && b.status.sist === null, b);
 html = await side();
 sjekk('admin: «ikke satt»', html.includes('Deploy hook:</strong> ikke satt'));
+
+// ── 1.4.55: platform.amendo.no, signert med en hemmelighet per butikk ──────
+console.log('\nDeploy hook til platform.amendo.no (signert)');
+const { createHmac } = await import('node:crypto');
+const PHOOK = 'https://platform.amendo.no/api/bygg/butikk-1455';
+const HEMMELIGHET = 'platform-hemmelighet-1455-' + 'x'.repeat(24);
+r = await api('PUT', { url: PHOOK });
+b = await bygg();
+sjekk('platform uten hemmelighet: 400 amendo_deploy_hook_hemmelighet, ikke lagret', r.status === 400 && r.data?.code === 'amendo_deploy_hook_hemmelighet' && b.lagret === null && b.hemmelighet_lagret === null, [r.status, r.data]);
+for (const [navn, h] of [['for kort', 'kort'], ['mellomrom', 'a'.repeat(20) + ' ' + 'b'.repeat(20)], ['ikke tekst', 12345678901234567890], ['tom', '']]) {
+  r = await api('PUT', { url: PHOOK, hemmelighet: h });
+  b = await bygg();
+  sjekk(`hemmelighet ${navn}: 400, ingenting lagret`, r.status === 400 && b.lagret === null && b.hemmelighet_lagret === null, [r.status, r.data]);
+}
+r = await api('PUT', { url: 'https://platform.amendo.no.example.com/x', hemmelighet: HEMMELIGHET });
+sjekk('vert som ligner platform: 400', r.status === 400 && r.data?.code === 'amendo_deploy_hook_ugyldig', r.status);
+r = await api('PUT', { url: PHOOK, hemmelighet: HEMMELIGHET }, 'admin_kapsel');
+sjekk('administrator med kapsel: 403', r.status === 403, r.status);
+r = await api('PUT', { url: PHOOK, hemmelighet: HEMMELIGHET });
+b = await bygg({ nullstill: true });
+sjekk('platform med hemmelighet: 200 { satt, signert }', r.status === 200 && r.data.satt === true && r.data.signert === true, [r.status, r.data]);
+sjekk('lenken og hemmeligheten lagret, uten autoload', b.lagret === PHOOK && b.hemmelighet_lagret === HEMMELIGHET && ['no', 'off'].includes(b.hemmelighet_autoload), [b.lagret === PHOOK, b.hemmelighet_autoload]);
+sjekk('hemmeligheten aldri i svaret', !JSON.stringify(r.data).includes(HEMMELIGHET) && !JSON.stringify(r.data).includes('platform-hemmelighet'), r.data);
+r = await api('GET');
+sjekk('GET: signert, uten lenken eller hemmeligheten', r.status === 200 && r.data.signert === true && !JSON.stringify(r.data).includes('platform') && !JSON.stringify(r.data).includes(HEMMELIGHET), r.data);
+s = await rest('settings');
+sjekk('/settings uten lenken eller hemmeligheten', !JSON.stringify(s).includes(HEMMELIGHET) && !JSON.stringify(s).includes('butikk-1455'));
+html = await side();
+sjekk('admin uten lenken eller hemmeligheten', !html.includes(HEMMELIGHET) && !html.includes('butikk-1455') && html.includes('Deploy hook:</strong> satt'));
+
+await lagre({ butikk_navn: navn + ' platform' });
+const for1 = Math.floor(Date.now() / 1000);
+b = await bygg({ kjor: true });
+const k1 = b.kall[0] || {};
+const hode = Object.fromEntries(Object.entries(k1.headers || {}).map(([n, v]) => [n.toLowerCase(), String(v)]));
+sjekk('jobben: ett POST til platform, JSON med feltene', b.kall.length === 1 && k1.url === PHOOK && k1.metode === 'POST' && k1.ua === 'amendo-settings' && hode['content-type'] === 'application/json' && JSON.stringify(JSON.parse(k1.body || '{}').felter) === '["butikk.navn"]', b.kall);
+const ts = Number(hode['x-amendo-tidspunkt']);
+sjekk('X-Amendo-Tidspunkt: nå (unix-sekunder), og samme tid i kroppen', Number.isInteger(ts) && Math.abs(ts - for1) < 600 && JSON.parse(k1.body || '{}').tid === ts, hode['x-amendo-tidspunkt']);
+const forventet = 'sha256=' + createHmac('sha256', HEMMELIGHET).update(`${hode['x-amendo-tidspunkt']}.${k1.body}`).digest('hex');
+sjekk('X-Amendo-Signatur = HMAC-SHA256 over «tidspunkt.kropp» med hemmeligheten', hode['x-amendo-signatur'] === forventet, [hode['x-amendo-signatur'], forventet]);
+const feil = 'sha256=' + createHmac('sha256', HEMMELIGHET + 'x').update(`${hode['x-amendo-tidspunkt']}.${k1.body}`).digest('hex');
+sjekk('… og ikke med en annen hemmelighet', hode['x-amendo-signatur'] !== feil, null);
+sjekk('hemmeligheten står ikke i kallet (verken kropp eller headere)', !JSON.stringify(k1).includes(HEMMELIGHET), null);
+sjekk('siste bygg: startet', b.status.sist?.status === 'startet', b.status.sist);
+
+// Hemmeligheten borte (f.eks. slettet i databasen): ingen usignerte kall.
+await sett({ amendo_deploy_hook_hemmelighet: null });
+await bygg({ nullstill: true });
+await lagre({ butikk_navn: navn + ' platform 2' });
+b = await bygg({ kjor: true });
+sjekk('platform uten hemmelighet: ingen kall, bygget «feilet»', (b.kall || []).length === 0 && b.status.sist?.status === 'feilet' && b.status.sist.kode === null && b.status.signert === false, b);
+
+// Tilbake til Vercel: hemmeligheten tas bort, kallet som før.
+await api('PUT', { url: PHOOK, hemmelighet: HEMMELIGHET });
+r = await api('PUT', { url: HOOK, hemmelighet: HEMMELIGHET });
+b = await bygg({ nullstill: true });
+sjekk('bytte til Vercel: hemmeligheten slettet, ikke signert', r.status === 200 && r.data.signert === false && b.hemmelighet_lagret === null && b.lagret === HOOK, [r.data, b.hemmelighet_lagret]);
+await lagre({ butikk_navn: navn + ' vercel' });
+b = await bygg({ kjor: true });
+sjekk('Vercel: uten innhold og uten signatur, som før', b.kall.length === 1 && (b.kall[0].body === '' || b.kall[0].body === 'null') && !Object.keys(b.kall[0].headers || {}).some(n => /amendo/i.test(n)), b.kall);
+await api('PUT', { url: PHOOK, hemmelighet: HEMMELIGHET });
+r = await api('PUT', { url: null });
+b = await bygg({ nullstill: true });
+sjekk('sletting tar også hemmeligheten', r.status === 200 && b.lagret === null && b.hemmelighet_lagret === null, b);
+await lagre({ butikk_navn: navn });
+await bygg({ nullstill: true });
 
 // ── Kildekoden ──────────────────────────────────────────────────────────────
 const kilde = ['includes/nettside-felter.php', 'includes/bygg.php'].map(f => readFileSync(resolve(REPO, f), 'utf8')).join('\n');

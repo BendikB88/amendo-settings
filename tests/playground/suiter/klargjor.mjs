@@ -222,6 +222,38 @@ await get('/amendo-test/v1/v1414-klargjor', { moduler: [] });
 o = await get('/amendo-test/v1/v1455-oversikt');
 sjekk('modulen av: ingen Oversikt (kortet i Butikk står)', o.modul === false, o);
 
+// ── Innlogging via amendo-login (platform-token) ───────────────────────────
+console.log('\nInnlogging via amendo-login (stubben i mu/amendo-login-stub.php)');
+const opt = o => get('/amendo-test/v1/opt', o);
+const sm2 = await app('shop_manager');
+await opt({ amendo_test_login_stub: '1', amendo_test_login_tokens: { 'tok-admin': 'admin', 'tok-sm': sm2.login }, amendo_test_login_forskyv: null });
+const TA = { 'X-Amendo-Test-Login': 'tok-admin' };
+r = await putUrl(TA, { url: 'https://via-token.example.com' });
+sjekk('administrator logget inn med platform-tokenet: PUT frontend-url 200', r.status === 200 && r.json?.frontend_url === 'https://via-token.example.com', { status: r.status, json: r.json });
+r = await klargjor(TA, { frontend_url: 'https://via-token.example.com' });
+sjekk('… klargjør 200', r.status === 200 && !!r.json?.kasse_secret, r.status);
+let dh = await fetch(B + '/amendo-settings/v1/nettbutikk/deploy-hook', { headers: TA });
+sjekk('… deploy-hook (GET) 200', dh.status === 200, dh.status);
+r = await putUrl({ 'X-Amendo-Test-Login': 'tok-sm' }, { url: 'https://ny.example.com' });
+sjekk('butikkansvarlig med platform-token: 403', r.status === 403 && r.json?.code === 'amendo_klargjor_tilgang', r.json);
+r = await putUrl({ 'X-Amendo-Test-Login': 'ukjent-token' }, { url: 'https://ny.example.com' });
+sjekk('ukjent token: 401', r.status === 401, r.status);
+r = await putUrl({ 'X-Amendo-Test-Bruker': 'admin' }, { url: 'https://ny.example.com' });
+sjekk('administrator innlogget UTEN token (som kapselen fra wp-admin): 403', r.status === 403 && r.json?.code === 'amendo_klargjor_applikasjonspassord', r.json);
+dh = await fetch(B + '/amendo-settings/v1/nettbutikk/deploy-hook', { headers: { 'X-Amendo-Test-Bruker': 'admin' } });
+sjekk('… også på deploy-hook: 403', dh.status === 403, dh.status);
+await opt({ amendo_test_login_forskyv: 1 });
+r = await putUrl(TA, { url: 'https://ny.example.com' });
+sjekk('tokenet hører til en annen bruker enn den innloggede: 403', r.status === 403 && r.json?.code === 'amendo_klargjor_applikasjonspassord', r.json);
+await opt({ amendo_test_login_forskyv: null, amendo_test_login_stub: null });
+r = await putUrl({ 'X-Amendo-Test-Bruker': 'admin' }, { url: 'https://ny.example.com' });
+sjekk('uten amendo-login (funksjonen finnes ikke): administrator uten applikasjonspassord 403', r.status === 403 && r.json?.code === 'amendo_klargjor_applikasjonspassord', r.json);
+r = await putUrl(A, { url: 'https://etter-token.example.com' });
+sjekk('applikasjonspassord virker fortsatt', r.status === 200, r.status);
+s = await lagret();
+sjekk('bare de godkjente kallene endret noe', s.frontend_url === 'https://etter-token.example.com', s.frontend_url);
+await opt({ amendo_test_login_tokens: null });
+
 // ── Kildekoden ──────────────────────────────────────────────────────────────
 console.log('\nKildekoden');
 const src = readFileSync(resolve(REPO, 'includes/klargjor.php'), 'utf8');

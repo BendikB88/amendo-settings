@@ -10,10 +10,10 @@ if (!defined('ABSPATH')) exit;
 // også fra WP-cron midt i en suite. Ingenting går ut av Playground.
 add_filter('pre_http_request', function($svar, $args, $url) {
     $vert = strtolower((string) wp_parse_url((string) $url, PHP_URL_HOST));
-    if ($vert === 'api.vercel.com') {
+    if ($vert === 'api.vercel.com' || $vert === 'platform.amendo.no') {
         $kall = get_option('amendo_test_bygg_kall', []);
         $kall = is_array($kall) ? $kall : [];
-        $kall[] = ['url' => (string) $url, 'metode' => (string) ($args['method'] ?? ''), 'ua' => (string) ($args['user-agent'] ?? ''), 'body' => is_string($args['body'] ?? null) ? $args['body'] : wp_json_encode($args['body'] ?? null)];
+        $kall[] = ['url' => (string) $url, 'metode' => (string) ($args['method'] ?? ''), 'ua' => (string) ($args['user-agent'] ?? ''), 'body' => is_string($args['body'] ?? null) ? $args['body'] : wp_json_encode($args['body'] ?? null), 'headers' => (array) ($args['headers'] ?? [])];
         update_option('amendo_test_bygg_kall', $kall, false);
         $kode = (int) get_option('amendo_test_bygg_kode', 201);
         if ($kode === 0) return new WP_Error('http_request_failed', 'cURL error 28');
@@ -34,8 +34,15 @@ add_action('rest_api_init', function() {
     $r = function($sti, $cb) {
         register_rest_route('amendo-test/v1', $sti, ['methods' => 'GET,POST', 'permission_callback' => '__return_true', 'callback' => $cb]);
     };
+    // 1.4.55: /nettbutikk/* krever applikasjonspassord (eller amendo-login).
+    // «admin» er platform: innlogget med applikasjonspassord (WordPress sin
+    // egen markør, som rest_get_authenticated_app_password() leser — det ekte
+    // applikasjonspassordet testes i suiten klargjor). «admin_kapsel» er
+    // administrator innlogget i wp-admin, uten.
     $som = function($rolle) {
-        if ($rolle === 'admin') wp_set_current_user(get_user_by('login', 'admin')->ID);
+        $GLOBALS['wp_rest_application_password_uuid'] = null;
+        if ($rolle === 'admin') { wp_set_current_user(get_user_by('login', 'admin')->ID); $GLOBALS['wp_rest_application_password_uuid'] = 'test-1455'; }
+        elseif ($rolle === 'admin_kapsel') wp_set_current_user(get_user_by('login', 'admin')->ID);
         elseif ($rolle === 'ingen') wp_set_current_user(0);
         else wp_set_current_user(wp_insert_user(['user_login' => 'u' . wp_rand(), 'user_pass' => wp_generate_password(), 'role' => $rolle]));
     };
@@ -87,6 +94,8 @@ add_action('rest_api_init', function() {
             'om'       => $neste ? $neste - time() : null,
             'autoload' => $autoload,
             'lagret'   => get_option('amendo_deploy_hook', null),
+            'hemmelighet_lagret' => get_option('amendo_deploy_hook_hemmelighet', null),
+            'hemmelighet_autoload' => $wpdb->get_var($wpdb->prepare("SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", 'amendo_deploy_hook_hemmelighet')),
         ];
     });
 

@@ -4,8 +4,10 @@
  * ny frontend til butikken i ett kall.
  *
  * Bare administrator (`manage_options`) innlogget med APPLIKASJONSPASSORD
- * (rest_get_authenticated_app_password()); innlogging med kapsel + nonce fra
- * wp-admin avvises (403), uten innlogging 401. Kroppen: { frontend_url }
+ * (rest_get_authenticated_app_password()) eller med platform-tokenet fra
+ * mu-pluginen amendo-login (1.4.55, amendo_nettbutikk_platform_innlogging());
+ * innlogging med kapsel + nonce fra wp-admin avvises (403), uten innlogging
+ * 401. Gjelder alle /nettbutikk/*-rutene, også deploy-hook i bygg.php. Kroppen: { frontend_url }
  * (https, renset som feltet i admin — amendo_frontend_url_rens()); ugyldig =
  * 400 før noe er endret.
  *
@@ -49,10 +51,29 @@ function amendo_klargjor_tilgang() {
     if (!current_user_can('manage_options')) {
         return new WP_Error('amendo_klargjor_tilgang', 'Bare for administrator.', ['status' => 403]);
     }
-    if (!function_exists('rest_get_authenticated_app_password') || !rest_get_authenticated_app_password()) {
-        return new WP_Error('amendo_klargjor_applikasjonspassord', 'Bare med applikasjonspassord.', ['status' => 403]);
+    if (!amendo_nettbutikk_platform_innlogging()) {
+        return new WP_Error('amendo_klargjor_applikasjonspassord', 'Bare med applikasjonspassord eller innlogging fra platform (amendo-login).', ['status' => 403]);
     }
     return true;
+}
+
+/**
+ * Er DENNE forespørselen logget inn av platform — ikke med kapsel fra wp-admin?
+ *  - applikasjonspassord (rest_get_authenticated_app_password()), eller
+ *  - mu-pluginen amendo-login (1.4.55, kontrakt avtalt med Bendik 09.12.2026):
+ *    `amendo_login_token_bruker()` gir bruker-ID-en platform-tokenet logget
+ *    inn i denne forespørselen, ellers 0. Den må være den innloggede brukeren.
+ * En administrator som bare har kapselen fra wp-admin, er ingen av delene.
+ */
+function amendo_nettbutikk_platform_innlogging() {
+    $bruker = get_current_user_id();
+    if ($bruker <= 0) return false;
+    if (function_exists('rest_get_authenticated_app_password') && rest_get_authenticated_app_password()) return true;
+    if (function_exists('amendo_login_token_bruker')) {
+        $token = (int) amendo_login_token_bruker();
+        if ($token > 0 && $token === $bruker) return true;
+    }
+    return false;
 }
 
 /** Ett nøkkelpar som WooCommerce lager dem (WC_Auth/WC_AJAX). [key_id, consumer_key, consumer_secret] eller null. */

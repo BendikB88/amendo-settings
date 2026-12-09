@@ -25,11 +25,27 @@
  * Jobben gjør ett POST, uten innhold, og lagrer bare tid, status, HTTP-kode og
  * hvilke felter som var endret (`amendo_bygg_sist`) — aldri adressen eller
  * svaret. Siste bygg vises på Oversikt (modulen hovedside) og i fanen Butikk.
+ *
+ * 1.4.55: også https://platform.amendo.no/ (platform bygger selv). Den krever
+ * en HEMMELIGHET per butikk, satt i samme PUT ({ url, hemmelighet }, 32–512
+ * tegn uten mellomrom), lagret i `amendo_deploy_hook_hemmelighet` (autoload
+ * av) og aldri vist. Kallet dit er signert (amendo_bygg_signer()):
+ *   POST, Content-Type: application/json, kropp {"felter":[...],"tid":T}
+ *   X-Amendo-Tidspunkt: T (unix-sekunder)
+ *   X-Amendo-Signatur: sha256=<hex HMAC-SHA256 med hemmeligheten over "T.<kroppen>">
+ * Platform skal sjekke signaturen med hash_equals/timingSafeEqual og avvise et
+ * tidspunkt som er mer enn 5 minutter unna. Uten hemmelighet sendes INGENTING
+ * til platform (bygget «feilet», fail-closed). Vercel som før (uten innhold,
+ * uten signatur); bytte til Vercel eller sletting tar hemmeligheten bort.
+ *
+ * Tilgang (1.4.55): som de andre /nettbutikk/*-rutene — amendo_klargjor_tilgang()
+ * i klargjor.php (administrator med applikasjonspassord eller amendo-login).
  */
 
 if (!defined('ABSPATH')) exit;
 
 const AMENDO_BYGG_VENT = 120;
+const AMENDO_BYGG_PLATFORM_VERT = 'platform.amendo.no';
 
 /**
  * option => [navn, funksjon som gjør den LAGREDE verdien om til verdien
@@ -89,7 +105,7 @@ function amendo_bygg_endret($option, $gammel, $ny) {
 // ── Deploy hook ─────────────────────────────────────────────────────────────
 
 function amendo_deploy_hook_verter() {
-    return array_values(array_filter(array_map('strtolower', (array) apply_filters('amendo_deploy_hook_verter', ['api.vercel.com'])), 'is_string'));
+    return array_values(array_filter(array_map('strtolower', (array) apply_filters('amendo_deploy_hook_verter', ['api.vercel.com', AMENDO_BYGG_PLATFORM_VERT])), 'is_string'));
 }
 
 /** Gyldig hook-URL, ellers ''. */
@@ -101,6 +117,28 @@ function amendo_deploy_hook_rens($url) {
     return in_array(strtolower($d['host'] ?? ''), amendo_deploy_hook_verter(), true) ? $url : '';
 }
 
+/** Går hooken til platform (signert), ikke til Vercel? */
+function amendo_deploy_hook_til_platform($url) {
+    return strtolower((string) wp_parse_url((string) $url, PHP_URL_HOST)) === AMENDO_BYGG_PLATFORM_VERT;
+}
+
+/** Hemmeligheten for platform, eller ''. Aldri ut av pluginen. */
+function amendo_deploy_hook_hemmelighet() {
+    $h = (string) get_option('amendo_deploy_hook_hemmelighet', '');
+    return amendo_deploy_hook_hemmelighet_gyldig($h) ? $h : '';
+}
+
+function amendo_deploy_hook_hemmelighet_gyldig($h) {
+    return is_string($h) && strlen($h) >= 32 && strlen($h) <= 512 && !preg_match('/[\s\x00-\x1f\x7f]/', $h);
+}
+
+/** [tidspunkt, kropp, signatur] for et kall til platform. */
+function amendo_bygg_signer(array $felter, $hemmelighet, $tid = null) {
+    $tid = $tid === null ? time() : (int) $tid;
+    $kropp = wp_json_encode(['felter' => array_values($felter), 'tid' => $tid]);
+    return [$tid, $kropp, 'sha256=' . hash_hmac('sha256', $tid . '.' . $kropp, $hemmelighet)];
+}
+
 /** Den lagrede hooken, eller ''. Aldri ut av pluginen. */
 function amendo_deploy_hook() {
     return amendo_deploy_hook_rens((string) get_option('amendo_deploy_hook', ''));
@@ -110,12 +148,12 @@ add_action('rest_api_init', function() {
     register_rest_route('amendo-settings/v1', '/nettbutikk/deploy-hook', [
         [
             'methods'             => 'GET',
-            'permission_callback' => function() { return current_user_can('manage_options'); },
+            'permission_callback' => 'amendo_klargjor_tilgang',
             'callback'            => function() { return new WP_REST_Response(amendo_bygg_status(), 200); },
         ],
         [
             'methods'             => 'PUT,POST',
-            'permission_callback' => function() { return current_user_can('manage_options'); },
+            'permission_callback' => 'amendo_klargjor_tilgang',
             'callback'            => 'amendo_deploy_hook_sett',
         ],
     ]);
@@ -129,6 +167,7 @@ function amendo_deploy_hook_sett(WP_REST_Request $req) {
     $raa = $p['url'];
     if ($raa === null || $raa === '') {
         delete_option('amendo_deploy_hook');
+        delete_option('amendo_deploy_hook_hemmelighet');
         delete_option('amendo_bygg_venter');
         wp_clear_scheduled_hook('amendo_bygg_start');
         return new WP_REST_Response(amendo_bygg_status(), 200);
@@ -137,6 +176,15 @@ function amendo_deploy_hook_sett(WP_REST_Request $req) {
     if ($url === '') {
         // Verdien gjentas ikke i svaret.
         return new WP_REST_Response(['code' => 'amendo_deploy_hook_ugyldig', 'message' => 'Ugyldig adresse: bare https og vertene ' . implode(', ', amendo_deploy_hook_verter()) . '.'], 400);
+    }
+    if (amendo_deploy_hook_til_platform($url)) {
+        // Hemmeligheten settes sammen med lenken, og gjentas aldri i svaret.
+        if (!amendo_deploy_hook_hemmelighet_gyldig($p['hemmelighet'] ?? null)) {
+            return new WP_REST_Response(['code' => 'amendo_deploy_hook_hemmelighet', 'message' => 'platform.amendo.no krever «hemmelighet» (32–512 tegn uten mellomrom) i samme kall.'], 400);
+        }
+        update_option('amendo_deploy_hook_hemmelighet', $p['hemmelighet'], false);
+    } else {
+        delete_option('amendo_deploy_hook_hemmelighet');
     }
     update_option('amendo_deploy_hook', $url, false);
     return new WP_REST_Response(amendo_bygg_status(), 200);
@@ -152,19 +200,32 @@ function amendo_bygg_kjor() {
     $hook = amendo_deploy_hook();
     if ($hook === '') return;
 
-    $svar = wp_remote_post($hook, [
+    $felter = is_array($venter) ? array_values(array_filter($venter, 'is_string')) : [];
+    $args = [
         'timeout'     => 15,
         'redirection' => 0,
         // Uten nettstedets adresse (WordPress sin standard har den med).
         'user-agent'  => 'amendo-settings',
         'body'        => '',
-    ]);
+    ];
+    if (amendo_deploy_hook_til_platform($hook)) {
+        $hemmelighet = amendo_deploy_hook_hemmelighet();
+        if ($hemmelighet === '') {
+            // Fail-closed: aldri et usignert kall til platform.
+            update_option('amendo_bygg_sist', ['tid' => time(), 'status' => 'feilet', 'kode' => null, 'felter' => $felter], false);
+            return;
+        }
+        [$tid, $kropp, $signatur] = amendo_bygg_signer($felter, $hemmelighet);
+        $args['body'] = $kropp;
+        $args['headers'] = ['Content-Type' => 'application/json', 'X-Amendo-Tidspunkt' => (string) $tid, 'X-Amendo-Signatur' => $signatur];
+    }
+    $svar = wp_remote_post($hook, $args);
     $kode = is_wp_error($svar) ? null : (int) wp_remote_retrieve_response_code($svar);
     update_option('amendo_bygg_sist', [
         'tid'    => time(),
         'status' => ($kode !== null && $kode >= 200 && $kode < 300) ? 'startet' : 'feilet',
         'kode'   => $kode,
-        'felter' => is_array($venter) ? array_values(array_filter($venter, 'is_string')) : [],
+        'felter' => $felter,
     ], false);
 }
 
@@ -175,6 +236,8 @@ function amendo_bygg_status() {
     $venter = get_option('amendo_bygg_venter', []);
     return [
         'satt'   => amendo_deploy_hook() !== '',
+        // 1.4.55: true når hooken går til platform og hemmeligheten er satt (aldri verdien).
+        'signert' => amendo_deploy_hook() !== '' && amendo_deploy_hook_til_platform(amendo_deploy_hook()) && amendo_deploy_hook_hemmelighet() !== '',
         'sist'   => is_array($sist) ? [
             'tid'    => (int) ($sist['tid'] ?? 0),
             'status' => (string) ($sist['status'] ?? ''),
