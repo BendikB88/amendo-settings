@@ -218,7 +218,8 @@ sjekk('Klarna med annet beløp: «On hold», beløpssikringen nevner Klarna', nv
 sjekk('… ingen notater sier «kort»', ingenKort(nv.s), nv.s.notater);
 nv = await viaDetaljer({ metode: 'vipps', metode_tittel: '<b>Vipps</b>\n  MobilePay' });
 sjekk('tittel med HTML og linjeskift: «Adyen (Vipps MobilePay, headless-kasse)»', !!notat(nv.s, 'Adyen (Vipps MobilePay, headless-kasse): autorisert'), nv.s.notater);
-sjekk('… ingen HTML i notatene', !nv.s.notater.some(n => n.includes('<b>')), nv.s.notater);
+// Bare våre notater: WooCommerce skriver sitt eget «Payment via <tittel>» med tittelen som den er.
+sjekk('… ingen HTML i våre notater', !nv.s.notater.some(n => /^(Adyen \(|Beløpssikring)/.test(n) && n.includes('<b>')), nv.s.notater);
 nv = await viaDetaljer({ metode: 'klarna', metode_tittel: '' });
 sjekk('tom tittel: «Adyen (headless-kasse): autorisert»', !!notat(nv.s, 'Adyen (headless-kasse): autorisert PSP_DET'), nv.s.notater);
 // Kort via /adyen-betal: tittelen er kortgatewayens, som /adyen-betal setter.
