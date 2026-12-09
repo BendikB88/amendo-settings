@@ -227,13 +227,13 @@ await telefon('90000005');
 await kopi({ fri: '90000006' });
 await telefon('90000006');
 k = await kopi();
-sjekk('tre uendrede oppslag → ingen skriving', k.skrivinger === 0, k.skrivinger);
+sjekk('tre uendrede oppslag → ingen skriving', k.skrivinger === 0, { skrivinger: k.skrivinger, logg: k.logg });
 
 await klargjor({ grupper: GRUPPER.map(g => (g.id === 4 ? { ...g, discountPercent: 5 } : g)) });
 await kopi({ fri: '90000001' });
 await telefon('90000001');
 k = await kopi();
-sjekk('endret liste → nøyaktig én skriving', k.skrivinger === 1, k.skrivinger);
+sjekk('endret liste → nøyaktig én skriving', k.skrivinger === 1, { skrivinger: k.skrivinger, logg: k.logg });
 sjekk('… og kopien har den nye satsen', Number(k.kopi?.['4']?.prosent) === 5, k.kopi?.['4']);
 
 console.log('\n1.4.45: kopien fylles ved aktivering, uten at noen har slått opp');

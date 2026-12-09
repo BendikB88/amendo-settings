@@ -19,6 +19,7 @@ require_once AMENDO_SETTINGS_PATH . 'includes/frakt-holio.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/cargonizer.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/hemmeligheter.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/test-secret.php';     // 1.4.55: test-secret for Vercel Preview
+require_once AMENDO_SETTINGS_PATH . 'includes/klargjor.php';        // 1.4.55: POST nettbutikk/klargjor for platform
 require_once AMENDO_SETTINGS_PATH . 'includes/revalidering.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/kategorirad.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/betaling.php';
