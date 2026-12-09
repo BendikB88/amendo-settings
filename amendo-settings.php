@@ -640,6 +640,7 @@ function amendo_settings_page() {
                         <p class="field-help">Nettsiden som viser butikken. Må begynne med https://. Når innstillingene lagres, bes den om å hente nytt innhold.</p>
                     </div>
                     <p class="amendo-bygg-status"><?php echo amendo_bygg_status_html(); // 1.4.54 ?></p>
+                    <p class="amendo-bygg-status amendo-klargjor-eiere"><?php echo amendo_klargjor_eiere_html(); // 1.4.55 ?></p>
                 </div>
 
                 <?php amendo_hemmelighet_kort('revalidering'); ?>

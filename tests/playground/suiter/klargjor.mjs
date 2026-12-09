@@ -59,7 +59,7 @@ r = await fetch(B + '/amendo-settings/v1/nettbutikk/klargjor', { headers: basic(
 sjekk('GET finnes ikke (bare POST)', r.status === 404, r.status);
 
 const A = basic(admin.login, admin.passord);
-for (const [navn, body] of [['uten kropp', undefined], ['uten frontend_url', {}], ['http://', { frontend_url: 'http://butikk.example.com' }], ['javascript:', { frontend_url: 'javascript:alert(1)' }], ['tekst', { frontend_url: 'ikke en adresse' }], ['liste', { frontend_url: ['https://a.example.com'] }]]) {
+for (const [navn, body] of [['uten kropp', undefined], ['uten frontend_url', {}], ['http://', { frontend_url: 'http://butikk.example.com' }], ['javascript:', { frontend_url: 'javascript:alert(1)' }], ['tekst', { frontend_url: 'ikke en adresse' }], ['tekst med https:// foran', { frontend_url: 'https://ikke en adresse' }], ['vert uten punktum', { frontend_url: 'https://localhost:3000' }], ['liste', { frontend_url: ['https://a.example.com'] }]]) {
   r = await klargjor(A, body);
   sjekk(`ugyldig frontend_url (${navn}): 400`, r.status === 400 && r.json?.code === 'amendo_klargjor_ugyldig_url', { status: r.status, json: r.json });
 }
@@ -149,6 +149,78 @@ const sm = await app('shop_manager');
 r = await klargjor(basic(sm.login, sm.passord), URL1);
 const s2 = await lagret();
 sjekk('butikkansvarlig etterpå: 403 og ingenting endret', r.status === 403 && JSON.stringify(s2) === JSON.stringify(s), r.status);
+
+// ── PUT nettbutikk/frontend-url ────────────────────────────────────────────
+console.log('\nPUT nettbutikk/frontend-url');
+const putUrl = async (h, body, metode = 'PUT') => {
+  const res = await fetch(B + '/amendo-settings/v1/nettbutikk/frontend-url', { method: metode, headers: { 'content-type': 'application/json', ...h }, body: body === undefined ? undefined : JSON.stringify(body) });
+  let json = null; try { json = await res.json(); } catch {}
+  return { status: res.status, json, h: res.headers };
+};
+const nokler0 = JSON.stringify((await nokler()).nokler);
+const lagret0 = await lagret();
+r = await putUrl({}, { url: 'https://ny.example.com' });
+sjekk('uten innlogging: 401', r.status === 401 && r.json?.code === 'amendo_klargjor_innlogging', r.json);
+r = await putUrl(basic(sm.login, sm.passord), { url: 'https://ny.example.com' });
+sjekk('butikkansvarlig med applikasjonspassord: 403', r.status === 403 && r.json?.code === 'amendo_klargjor_tilgang', r.json);
+const fk = await get('/amendo-test/v1/v1455-frontend-kapsel');
+sjekk('administrator uten applikasjonspassord (kapsel): 403', fk.status === 403 && fk.data?.code === 'amendo_klargjor_applikasjonspassord', fk);
+for (const m of ['GET', 'POST']) {
+  r = await putUrl(A, m === 'GET' ? undefined : { url: 'https://ny.example.com' }, m);
+  sjekk(`${m} finnes ikke (bare PUT)`, r.status === 404, r.status);
+}
+for (const [navn, body] of [['uten kropp', undefined], ['uten url', {}], ['frontend_url i stedet for url', { frontend_url: 'https://ny.example.com' }], ['http://', { url: 'http://ny.example.com' }], ['javascript:', { url: 'javascript:alert(1)' }], ['liste', { url: ['https://ny.example.com'] }], ['tekst', { url: 'ikke en adresse' }], ['tekst med https:// foran', { url: 'https://ikke en adresse' }], ['tom', { url: '' }]]) {
+  r = await putUrl(A, body);
+  sjekk(`ugyldig url (${navn}): 400`, r.status === 400 && r.json?.code === 'amendo_klargjor_ugyldig_url', { status: r.status, json: r.json });
+}
+s = await lagret();
+sjekk('ingenting endret av avviste kall', JSON.stringify(s) === JSON.stringify(lagret0), { s, lagret0 });
+r = await putUrl(A, { url: 'https://www.nytt-domene.no/' });
+sjekk('administrator med applikasjonspassord: 200 med adressen (uten avsluttende /)', r.status === 200 && JSON.stringify(r.json) === JSON.stringify({ frontend_url: 'https://www.nytt-domene.no' }), r.json);
+sjekk('no-store i svaret', /no-store/.test(r.h.get('cache-control') || ''), r.h.get('cache-control'));
+s = await lagret();
+sjekk('Frontend-URL oppdatert', s.frontend_url === 'https://www.nytt-domene.no', s.frontend_url);
+sjekk('kasse-, revaliderings- og test-secret urørt', s.kasse === lagret0.kasse && s.revalidering === lagret0.revalidering && s.test === lagret0.test, null);
+sjekk('nøklene urørt (samme rader)', JSON.stringify((await nokler()).nokler) === nokler0, null);
+k = await nokkel(to.woocommerce.production.consumer_key, to.woocommerce.production.consumer_secret);
+sjekk('Production-nøkkelen virker fortsatt', k.finnes && k.secret_stemmer, k);
+
+// ── Hvem nøklene tilhører ───────────────────────────────────────────────────
+console.log('\nHvem nøklene tilhører (kortet Frontend og Oversikt)');
+let e = await get('/amendo-test/v1/v1455-eiere');
+sjekk('kortet viser eieren av «Vercel Production» og «Vercel Preview»', /<strong>Vercel Production:<\/strong> [^<]*\(admin\) — administrator/.test(e.html || '') && /<strong>Vercel Preview:<\/strong> [^<]*\(admin\) — administrator/.test(e.html || ''), e.html);
+sjekk('ingen advarsel når eieren er administrator', !(e.html || '').includes('⚠'), e.html);
+await get('/amendo-test/v1/v1414-klargjor', { moduler: ['hovedside'] });
+let o = await get('/amendo-test/v1/v1455-oversikt', { tving: true });
+sjekk('Oversikt (C): grønt når begge tilhører en administrator', o.modul && o.sjekk?.status === 'ok' && o.pa_siden, o);
+
+const admin2 = await app('administrator');
+r = await klargjor(basic(admin2.login, admin2.passord), { frontend_url: 'https://butikk-tre.vercel.app' });
+sjekk('klargjør med en annen administrator', r.status === 200, r.status);
+e = await get('/amendo-test/v1/v1455-eiere');
+sjekk('kortet viser den nye eieren', (e.html || '').includes('(' + admin2.login + ') — administrator') && e.eiere?.every(x => x.user_id === admin2.id), e.html);
+o = await get('/amendo-test/v1/v1455-oversikt');
+sjekk('Oversikt etter nytt klargjør: grønt (cachen tømt)', o.sjekk?.status === 'ok', o.sjekk);
+
+await get('/amendo-test/v1/v1455-bruker', { login: admin2.login, rolle: 'shop_manager' });
+o = await get('/amendo-test/v1/v1455-oversikt'); // uten tving: rolleendringen tømmer cachen
+sjekk('eieren er ikke lenger administrator: varsel på Oversikt med antall 2', o.sjekk?.status === 'mangler' && o.sjekk?.antall === 2 && o.pa_siden, o.sjekk);
+sjekk('… linjene sier hvilken nøkkel og hvorfor', (o.sjekk?.linjer || []).map(l => l.tekst).join('|') === `Vercel Production: ${admin2.login} er ikke lenger administrator|Vercel Preview: ${admin2.login} er ikke lenger administrator`, o.sjekk?.linjer);
+e = await get('/amendo-test/v1/v1455-eiere');
+sjekk('kortet varsler også', (e.html || '').includes('⚠ ' + admin2.login + ' er ikke lenger administrator'), e.html);
+await get('/amendo-test/v1/v1455-bruker', { login: admin2.login, rolle: 'administrator' });
+o = await get('/amendo-test/v1/v1455-oversikt');
+sjekk('administrator igjen: grønt', o.sjekk?.status === 'ok', o.sjekk);
+
+await get('/amendo-test/v1/v1455-bruker', { login: admin2.login, slett: true });
+o = await get('/amendo-test/v1/v1455-oversikt');
+sjekk('eieren slettet: varsel med antall 2', o.sjekk?.status === 'mangler' && o.sjekk?.antall === 2, o.sjekk);
+sjekk('… «finnes ikke» (brukeren eller nøkkelen, om WooCommerce sletter nøklene med brukeren)', (o.sjekk?.linjer || []).length === 2 && o.sjekk.linjer.every(l => /finnes ikke/.test(l.tekst)), o.sjekk?.linjer);
+e = await get('/amendo-test/v1/v1455-eiere');
+sjekk('kortet varsler om slettet eier', ((e.html || '').match(/⚠/g) || []).length === 2 && /finnes ikke/.test(e.html || ''), e.html);
+await get('/amendo-test/v1/v1414-klargjor', { moduler: [] });
+o = await get('/amendo-test/v1/v1455-oversikt');
+sjekk('modulen av: ingen Oversikt (kortet i Butikk står)', o.modul === false, o);
 
 // ── Kildekoden ──────────────────────────────────────────────────────────────
 console.log('\nKildekoden');

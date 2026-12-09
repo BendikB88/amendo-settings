@@ -78,6 +78,48 @@ add_action('rest_api_init', function() {
         return ['status' => $s->get_status(), 'data' => $s->get_data()];
     });
 
+    /** PUT frontend-url som administrator innlogget med kapsel (uten applikasjonspassord), internt. */
+    $r('/v1455-frontend-kapsel', function() {
+        wp_set_current_user(get_user_by('login', 'admin')->ID);
+        $q = new WP_REST_Request('PUT', '/amendo-settings/v1/nettbutikk/frontend-url');
+        $q->set_header('content-type', 'application/json');
+        $q->set_body(wp_json_encode(['url' => 'https://kapsel.example.com']));
+        $s = rest_do_request($q);
+        return ['status' => $s->get_status(), 'data' => $s->get_data()];
+    });
+
+    /** Linjene om nøklenes eiere i kortet Frontend (fanen Butikk), som admin. */
+    $r('/v1455-eiere', function() {
+        wp_set_current_user(get_user_by('login', 'admin')->ID);
+        ob_start(); amendo_settings_page(); $html = ob_get_clean();
+        $kort = preg_match('/<p class="amendo-bygg-status amendo-klargjor-eiere">(.*?)<\/p>/s', $html, $m) ? $m[1] : null;
+        return ['html' => $kort, 'eiere' => amendo_klargjor_eiere()];
+    });
+
+    /** Oversikt-sjekken: { tving } forbi cachen. Bare med modulen hovedside på. */
+    $r('/v1455-oversikt', function($req) {
+        if (!function_exists('amendo_oversikt_resultater')) return ['modul' => false];
+        wp_set_current_user(get_user_by('login', 'admin')->ID);
+        $res = amendo_oversikt_resultater(!empty($req->get_json_params()['tving']));
+        $html = '';
+        if (function_exists('amendo_settings_page')) { ob_start(); amendo_settings_page(); $html = ob_get_clean(); }
+        return ['modul' => true, 'sjekk' => $res['sjekker']['vercel_nokler'] ?? null, 'pa_siden' => strpos($html, 'data-sjekk="vercel_nokler"') !== false];
+    });
+
+    /** { login, rolle } setter rollen; { login, slett: true } sletter brukeren. */
+    $r('/v1455-bruker', function($req) {
+        $p = $req->get_json_params() ?: [];
+        $u = get_user_by('login', (string) ($p['login'] ?? ''));
+        if (!$u) return ['finnes' => false];
+        if (!empty($p['slett'])) {
+            require_once ABSPATH . 'wp-admin/includes/user.php';
+            wp_delete_user($u->ID);
+            return ['slettet' => true];
+        }
+        $u->set_role((string) $p['rolle']);
+        return ['rolle' => (string) $p['rolle']];
+    });
+
     /** Admin-siden og loggene: finnes noen av verdiene der? */
     $r('/v1455-sok', function($req) {
         $verdier = array_values(array_filter((array) ($req->get_json_params()['verdier'] ?? []), function($v) { return is_string($v) && strlen($v) >= 20; }));
