@@ -26,6 +26,15 @@ function amendo_hemmeligheter() {
             'bekreft_ny'  => 'Generere kasse-secret? Den må legges inn som KASSE_WEBHOOK_SECRET i Vercel og prosjektet redeployes, ellers feiler betaling i kassen.',
             'bekreft_bytt'=> 'Erstatte kasse-secreten? Den gamle slutter å virke med en gang, og betaling i kassen feiler til den nye er lagt inn som KASSE_WEBHOOK_SECRET i Vercel og prosjektet er redeployet.',
         ],
+        // 1.4.55: bare frakt og rabatt, aldri noe som lager noe — se includes/test-secret.php.
+        'kasse_test' => [
+            'option'      => 'amendo_kasse_test_secret',
+            'tittel'      => 'Test-secret (Vercel Preview)',
+            'beskrivelse' => 'Egen secret for preview-deployene. Gir bare tilgang til fraktberegningen og rabattoppslagene (fra det lagrede, uten Tellix). Ordre, betaling, betalingslenker, kunder og alt mot Tellix avvises med 403.',
+            'advarsel'    => '<strong>Legges inn som <code>KASSE_WEBHOOK_SECRET</code> bare for miljøet Preview i Vercel</strong> — aldri for Production. Production skal ha kasse-secreten over.',
+            'bekreft_ny'  => 'Generere test-secret? Den skal bare inn i Vercel for miljøet Preview.',
+            'bekreft_bytt'=> 'Erstatte test-secreten? Den gamle slutter å virke med en gang, og preview-deployene får ikke beregnet frakt og rabatt før den nye er lagt inn i Vercel (Preview).',
+        ],
         'revalidering' => [
             'option'      => 'amendo_revalidate_secret',
             'tittel'      => 'Revaliderings-secret',

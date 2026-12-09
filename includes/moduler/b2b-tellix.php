@@ -214,10 +214,10 @@ function amendo_tellix_kopi_tid() {
 }
 
 /** Gruppene fra kopien, normalisert som et ferskt svar. Tom liste = fail-closed. */
-function amendo_tellix_grupper_kopi($grunn) {
+function amendo_tellix_grupper_kopi($grunn, $logg = true) {
     $data = amendo_tellix_kopi_les()['grupper'];
     if (!$data) {
-        amendo_tellix_logg("gruppelista: $grunn, og ingen lagret kopi — svarer uten satser");
+        if ($logg) amendo_tellix_logg("gruppelista: $grunn, og ingen lagret kopi — svarer uten satser");
         return [];
     }
     $ut = [];
@@ -230,7 +230,7 @@ function amendo_tellix_grupper_kopi($grunn) {
             'kategorier' => is_array($g['kategorier'] ?? null) ? $g['kategorier'] : [],
         ];
     }
-    amendo_tellix_logg("gruppelista: $grunn — bruker siste kjente kopi (" . count($ut) . ' grupper)');
+    if ($logg) amendo_tellix_logg("gruppelista: $grunn — bruker siste kjente kopi (" . count($ut) . ' grupper)');
     return $ut;
 }
 
@@ -757,6 +757,8 @@ function amendo_tellix_rest_kunde(WP_REST_Request $req) {
     $feil = amendo_kg_klar_eller_feil();
     if ($feil) return $feil;
     $id = (int) $req['user_id'];
+    // 1.4.55: test-secreten (Vercel Preview) — bare det lagrede, se under.
+    if (amendo_test_secret_brukt($req)) return amendo_tellix_kunde_test($id);
     if (!get_userdata($id)) return amendo_tellix_svar(0) + ['tellix_koblet' => false, 'faktura' => false];
     // 1.4.50: har kontoen en gruppe vi kan svare med, får Tellix en tidsgrense
     // — se «Tidsgrense for rabatt/telefon og rabatt/kunde» under. Ellers som før.
@@ -1100,6 +1102,7 @@ function amendo_tellix_rest_telefon(WP_REST_Request $req) {
 
     $feil = amendo_kg_klar_eller_feil();
     if ($feil) return $feil;
+    if (amendo_test_secret_brukt($req)) return amendo_tellix_tlf_test($tlf); // 1.4.55
     // 1.4.50: har vi noe lagret å svare med, får Tellix en tidsgrense — se
     // «Tidsgrense for rabatt/telefon» over. Uten noe lagret: som før.
     $lagret = amendo_tellix_tlf_lagret($tlf);
@@ -1126,6 +1129,40 @@ function amendo_tellix_rest_telefon(WP_REST_Request $req) {
     // når Tellix ikke har kunden. Svaret fra det lagrede: fra vår kopi av
     // Tellix-lista, se amendo_tellix_tlf_fra_lagret().
     return ['telefon' => $tlf] + $svar + amendo_tellix_kontakt($kunde);
+}
+
+/*
+ * ── Test-secreten (1.4.55, includes/test-secret.php) ──────────────────────
+ *
+ * Vercel Preview får regne ut rabatten, men skal aldri gjøre noe mot Tellix
+ * eller endre en konto. Svaret kommer derfor bare fra det lagrede, med samme
+ * felter som ellers og `kilde: "lagret"`:
+ *   - gruppen: kontoens `_tellixGroupId` > 0 når gruppen står i rabattkopien
+ *     (amendo_tellix_kunde_lagret / amendo_tellix_tlf_lagret, som 1.4.50),
+ *     ellers ingen gruppe;
+ *   - satsene fra kopien av rabattlista, tellix_koblet og faktura fra kontoen
+ *     og vår kopi av kundelista.
+ * Ingen HTTP, ingen skriving, ingen amendo_tellix_kunde_oppslag (automatisk
+ * godkjenning), ingen bakgrunnsjobb og ingen logglinje per kall.
+ * rabatt/telefon: aldri navn eller e-post.
+ */
+function amendo_tellix_kunde_test($id) {
+    if (!get_userdata($id)) return amendo_tellix_svar(0) + ['tellix_koblet' => false, 'faktura' => false, 'kilde' => 'lagret'];
+    $lagret = amendo_tellix_kunde_lagret($id);
+    $gruppe = $lagret ? $lagret['gruppe'] : 0;
+    return amendo_tellix_svar($gruppe, amendo_tellix_grupper_kopi('test-secret', false)) + [
+        'tellix_koblet' => amendo_tellix_koblet($id),
+        'faktura'       => amendo_faktura_for_bruker($id, $gruppe)['faktura'],
+        'kilde'         => 'lagret',
+    ];
+}
+
+function amendo_tellix_tlf_test($tlf) {
+    $lagret = amendo_tellix_tlf_lagret($tlf);
+    return ['telefon' => $tlf]
+        + amendo_tellix_svar($lagret ? $lagret['gruppe'] : 0, amendo_tellix_grupper_kopi('test-secret', false))
+        + amendo_tellix_kontakt(null)
+        + ['kilde' => 'lagret'];
 }
 
 // ── Til tabellen i B2B → Kundegrupper (b2b-kundegrupper.php) ───────────────────────────────────────────────

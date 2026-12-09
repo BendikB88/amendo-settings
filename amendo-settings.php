@@ -2,14 +2,14 @@
 /**
  * Plugin Name: Amendo Innstillinger
  * Description: Innstillinger for butikk, design, kontakt, avdelinger og meny
- * Version: 1.4.54
+ * Version: 1.4.55
  * Update URI: false
  * Author: Amendo
  */
 
 if (!defined('ABSPATH')) exit;
 
-define('AMENDO_SETTINGS_VERSION', '1.4.54');
+define('AMENDO_SETTINGS_VERSION', '1.4.55');
 define('AMENDO_SETTINGS_PATH', plugin_dir_path(__FILE__));
 define('AMENDO_SETTINGS_URL', plugin_dir_url(__FILE__));
 
@@ -18,6 +18,7 @@ require_once AMENDO_SETTINGS_PATH . 'includes/frakt.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/frakt-holio.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/cargonizer.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/hemmeligheter.php';
+require_once AMENDO_SETTINGS_PATH . 'includes/test-secret.php';     // 1.4.55: test-secret for Vercel Preview
 require_once AMENDO_SETTINGS_PATH . 'includes/revalidering.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/kategorirad.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/betaling.php';
@@ -643,6 +644,8 @@ function amendo_settings_page() {
                 <?php amendo_hemmelighet_kort('revalidering'); ?>
 
                 <?php amendo_hemmelighet_kort('kasse'); ?>
+
+                <?php amendo_hemmelighet_kort('kasse_test'); // 1.4.55 ?>
 
                 <?php amendo_nettside_drift_kort(); ?>
             </div>

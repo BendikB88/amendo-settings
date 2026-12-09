@@ -114,7 +114,8 @@ function amendo_frakt_rest(WP_REST_Request $request) {
 function amendo_frakt_rate_limit(WP_REST_Request $request) {
     $secret = (string) get_option('amendo_kasse_secret', '');
     $header = (string) $request->get_header('X-Amendo-Kasse-Secret');
-    if ($secret !== '' && $header !== '' && hash_equals($secret, $header)) {
+    // 1.4.55: test-secreten (Vercel Preview) gir det samme her — se includes/test-secret.php.
+    if (($secret !== '' && $header !== '' && hash_equals($secret, $header)) || amendo_test_secret_tillatt($request, 'X-Amendo-Kasse-Secret')) {
         return ['sperret' => false, 'vent' => 0, 'gjenstaar' => null];
     }
 

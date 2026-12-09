@@ -89,6 +89,9 @@ add_action('rest_api_init', function() {
  * ingenting her.
  */
 function amendo_bedrift_sok_tilgang(WP_REST_Request $request) {
+    // 1.4.55: test-secreten bare på rutene i AMENDO_TEST_SECRET_RUTER (rabatt) —
+    // alle andre med denne tilgangen sperres for den i includes/test-secret.php.
+    if (amendo_test_secret_tillatt($request)) return true;
     $secret = (string) get_option('amendo_kasse_secret', '');
     if ($secret === '') return false;
     return hash_equals($secret, (string) $request->get_header('X-Amendo-Secret'));
