@@ -41,6 +41,8 @@ namespace AOrder\Gateways\API {
                     case 'feil_ref': return (object) ['resultCode' => 'Authorised', 'pspReference' => 'PSP_DET', 'merchantReference' => 'shop.test/999999'];
                     case 'refused':  return (object) ['resultCode' => 'Refused', 'pspReference' => 'PSP_DET', 'merchantReference' => "shop.test/$ordre", 'refusalReason' => 'Not enough balance'];
                     case 'wp_error': return new \WP_Error(422, 'Unprocessable Entity');
+                    // 1.4.55: Authorised med et annet beløp enn ordren (Klarna/Vipps tilbake via /adyen-detaljer).
+                    case 'feil_belop': return (object) ['resultCode' => 'Authorised', 'pspReference' => 'PSP_DET', 'merchantReference' => "shop.test/$ordre", 'amount' => (object) ['value' => 99900, 'currency' => 'NOK']];
                     default:         return (object) ['resultCode' => 'Authorised', 'pspReference' => 'PSP_DET', 'merchantReference' => "shop.test/$ordre"];
                 }
             }
@@ -180,6 +182,9 @@ namespace {
             $o->set_total(235.3);
             if ($req->get_param('headless') !== false) $o->update_meta_data('_nextjs_kasse', '1');
             if ($req->get_param('status')) $o->set_status($req->get_param('status'));
+            // 1.4.55: betalingsmåten /gateway-redirect satte (Klarna, Vipps) før kunden kom tilbake.
+            if ($req->get_param('metode') !== null) $o->set_payment_method((string) $req->get_param('metode'));
+            if ($req->get_param('metode_tittel') !== null) $o->set_payment_method_title((string) $req->get_param('metode_tittel'));
             $o->save();
             update_option('stub_kort_ordre', $o->get_id());
             return ['id' => $o->get_id()];
@@ -190,6 +195,7 @@ namespace {
                 'status'      => $o->get_status(),
                 'transaksjon' => $o->get_transaction_id(),
                 'metode'      => $o->get_payment_method(),
+                'metode_tittel' => $o->get_payment_method_title(),
                 'psp'         => $o->get_meta('_adyen_pspReference'),
                 // 1.4.44: beløpet beløpssikringen har lagret.
                 'betalt_ore'    => $o->get_meta('_amendo_betalt_ore'),

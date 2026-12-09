@@ -372,6 +372,18 @@ function amendo_kortbetaling_belop(WC_Order $ordre, array $svar) {
     return null;
 }
 
+/*
+ * 1.4.55: navnet på betalingsmåten i ordrenotatene. `/adyen-detaljer` brukes
+ * også når kunden kommer tilbake fra Klarna og Vipps, og da står ordren med
+ * den betalingsmåten (satt av `/gateway-redirect`), ikke kort. Fram til 1.4.54
+ * sto det «Adyen (kort, headless-kasse)» uansett. Tittelen er tekst fra
+ * gatewayens innstillinger: uten HTML, og bare «headless-kasse» når den er tom.
+ */
+function amendo_kortbetaling_navn(WC_Order $ordre) {
+    $tittel = trim(preg_replace('/\s+/u', ' ', wp_strip_all_tags((string) $ordre->get_payment_method_title())));
+    return ($tittel !== '' ? $tittel . ', ' : '') . 'headless-kasse';
+}
+
 /**
  * Tolker resultCode fra /payments og /payments/details, oppdaterer ordren og
  * svarer kassen: { resultCode, amount?, action?, pspReference?, refusalReason? }.
@@ -381,6 +393,7 @@ function amendo_kortbetaling_belop(WC_Order $ordre, array $svar) {
  * sikringsnettet der av uten at noe feiler.
  */
 function amendo_kortbetaling_resultat(WC_Order $ordre, array $svar, int $ore) {
+    $navn = amendo_kortbetaling_navn($ordre);
     $kode = (string) $svar['resultCode'];
     $psp  = isset($svar['pspReference']) && is_string($svar['pspReference']) ? $svar['pspReference'] : '';
     $ut   = ['resultCode' => $kode];
@@ -418,12 +431,12 @@ function amendo_kortbetaling_resultat(WC_Order $ordre, array $svar, int $ore) {
                 // lagres, så butikken finner den i Adyen.
                 $ordre->update_meta_data('_adyen_pspReference', $psp);
                 if ($psp !== '') $ordre->set_transaction_id($psp);
-                $ordre->update_status('on-hold', amendo_belopssikring_on_hold($ordre, (int) $autorisert, $ore, 'kort, headless-kasse (' . $belop['kilde'] . ')'));
+                $ordre->update_status('on-hold', amendo_belopssikring_on_hold($ordre, (int) $autorisert, $ore, $navn . ' (' . $belop['kilde'] . ')'));
                 break;
             }
             if ($ordre->needs_payment()) {
                 $ordre->update_meta_data('_adyen_pspReference', $psp);
-                $ordre->add_order_note('Adyen (kort, headless-kasse): autorisert ' . $psp);
+                $ordre->add_order_note('Adyen (' . $navn . '): autorisert ' . $psp);
                 $ordre->payment_complete($psp);
             }
             break;
@@ -438,13 +451,13 @@ function amendo_kortbetaling_resultat(WC_Order $ordre, array $svar, int $ore) {
         case 'Error':
         case 'Cancelled':
             if (!empty($svar['refusalReason']) && is_string($svar['refusalReason'])) $ut['refusalReason'] = $svar['refusalReason'];
-            $ordre->add_order_note('Adyen (kort, headless-kasse): ' . $kode . ($psp ? " $psp" : '') . (!empty($ut['refusalReason']) ? ' — ' . $ut['refusalReason'] : ''));
+            $ordre->add_order_note('Adyen (' . $navn . '): ' . $kode . ($psp ? " $psp" : '') . (!empty($ut['refusalReason']) ? ' — ' . $ut['refusalReason'] : ''));
             $ordre->save();
             break;
 
         // Pending/Received: banken er ikke ferdig. Webhooken avgjør.
         default:
-            $ordre->add_order_note('Adyen (kort, headless-kasse): ' . $kode . ($psp ? " $psp" : '') . ' — venter på Adyen.');
+            $ordre->add_order_note('Adyen (' . $navn . '): ' . $kode . ($psp ? " $psp" : '') . ' — venter på Adyen.');
             $ordre->save();
     }
     return new WP_REST_Response($ut, 200);

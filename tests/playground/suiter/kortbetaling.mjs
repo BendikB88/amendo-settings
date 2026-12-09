@@ -194,6 +194,43 @@ s = await status(id);
 sjekk('… lagret med kilde «forespurt»', s.betalt_kilde === 'kort/forespurt', s);
 sjekk('… og ordren er betalt som før', s.status === 'processing', s);
 
+console.log('\nNavnet på betalingsmåten i ordrenotatene (1.4.55)');
+// /adyen-detaljer brukes også når kunden kommer tilbake fra Klarna og Vipps;
+// ordren står da med betalingsmåten /gateway-redirect satte. Fram til 1.4.54
+// skrev notatene «Adyen (kort, headless-kasse)» uansett.
+const notat = (s, start) => s.notater.find(n => n.startsWith(start));
+const ingenKort = s => !s.notater.some(n => /kort, headless-kasse/.test(n));
+const viaDetaljer = async (ekstra, svar = 'authorised') => {
+  const { id } = await ordre(ekstra);
+  await opt({ stub_kort_ordre: id, stub_detaljer_svar: svar });
+  const r = await post('adyen-detaljer', { ordre_id: id, details: { redirectResult: 'abc' } });
+  return { r, s: await status(id) };
+};
+let nv = await viaDetaljer({ metode: 'klarna', metode_tittel: 'Klarna' });
+sjekk('Klarna autorisert: «Adyen (Klarna, headless-kasse): autorisert PSP_DET»', nv.r.json?.resultCode === 'Authorised' && nv.s.status === 'processing' && !!notat(nv.s, 'Adyen (Klarna, headless-kasse): autorisert PSP_DET'), nv.s.notater);
+sjekk('… ingen notater sier «kort»', ingenKort(nv.s), nv.s.notater);
+sjekk('… betalingsmåten på ordren er urørt', nv.s.metode === 'klarna' && nv.s.metode_tittel === 'Klarna', nv.s);
+nv = await viaDetaljer({ metode: 'vipps', metode_tittel: 'Vipps MobilePay' }, 'refused');
+sjekk('Vipps avvist: «Adyen (Vipps MobilePay, headless-kasse): Refused PSP_DET — Not enough balance»', nv.s.status === 'pending' && !!notat(nv.s, 'Adyen (Vipps MobilePay, headless-kasse): Refused PSP_DET — Not enough balance'), nv.s.notater);
+sjekk('… ingen notater sier «kort»', ingenKort(nv.s), nv.s.notater);
+nv = await viaDetaljer({ metode: 'klarna', metode_tittel: 'Klarna' }, 'feil_belop');
+sjekk('Klarna med annet beløp: «On hold», beløpssikringen nevner Klarna', nv.s.status === 'on-hold' && nv.s.notater.some(n => n.startsWith('Beløpssikring (Klarna, headless-kasse (adyen))')), nv.s.notater);
+sjekk('… ingen notater sier «kort»', ingenKort(nv.s), nv.s.notater);
+nv = await viaDetaljer({ metode: 'vipps', metode_tittel: '<b>Vipps</b>\n  MobilePay' });
+sjekk('tittel med HTML og linjeskift: «Adyen (Vipps MobilePay, headless-kasse)»', !!notat(nv.s, 'Adyen (Vipps MobilePay, headless-kasse): autorisert'), nv.s.notater);
+sjekk('… ingen HTML i notatene', !nv.s.notater.some(n => n.includes('<b>')), nv.s.notater);
+nv = await viaDetaljer({ metode: 'klarna', metode_tittel: '' });
+sjekk('tom tittel: «Adyen (headless-kasse): autorisert»', !!notat(nv.s, 'Adyen (headless-kasse): autorisert PSP_DET'), nv.s.notater);
+// Kort via /adyen-betal: tittelen er kortgatewayens, som /adyen-betal setter.
+await opt({ stub_kort_svar: 'authorised' });
+({ id } = await ordre({ metode: 'klarna', metode_tittel: 'Klarna' }));
+r = await post('adyen-betal', betal(id));
+s = await status(id);
+const kortNavn = (s.metode_tittel ? s.metode_tittel + ', ' : '') + 'headless-kasse';
+sjekk('kort: betalingsmåten byttet til kort, notatet med kortgatewayens tittel', r.json?.resultCode === 'Authorised' && s.metode === 'amendo-adyen-card' && !!notat(s, `Adyen (${kortNavn}): autorisert`), s);
+sjekk('… ikke Klarna i notatene', !s.notater.some(n => n.includes('Klarna')), s.notater);
+await opt({ stub_detaljer_svar: 'authorised' });
+
 // Rydder til slutt, etter alle provene — den nuller kassens secret.
 await opt({ amendo_kasse_secret: null, stub_kort_svar: null, stub_detaljer_svar: null });
 
