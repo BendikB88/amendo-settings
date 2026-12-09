@@ -75,7 +75,7 @@ jobs:
           cache: npm
           cache-dependency-path: tests/playground/package-lock.json
       # WordPress og WooCommerce som Playground laster ned.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.wordpress-playground
           key: playground-${{ hashFiles('tests/playground/package-lock.json', 'tests/playground/blueprint.json') }}
@@ -105,7 +105,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Last opp loggene
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: logg-${{ matrix.suite }}
           path: tests/playground/logg/
