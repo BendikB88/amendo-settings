@@ -27,8 +27,11 @@ const EKSTERNE = join(HER, 'eksterne');
 // Gratis plugins fra wordpress.org som en suite trenger, lastet ned til
 // eksterne/ første gang (også på GitHub Actions) og sjekket mot SHA-256.
 // Låst til versjonen butikken har: YayMail 4.4.8 (suiten henteblokk-yaymail).
+// wordpress.org pakker zipen på nytt når readme endres (09.12.2026: «Tested up
+// to: 7.2») — da endres SHA-256 uten at koden gjør det. Sjekk forskjellen før
+// summen byttes.
 const GRATIS = {
-  yaymail: { url: 'https://downloads.wordpress.org/plugin/yaymail.4.4.8.zip', sha256: '794c6f6d56a611e7f9131b4ecea41864fecf1ec3118e0e08108f6ba3d6e4fc96', fil: 'yaymail/yaymail.php' },
+  yaymail: { url: 'https://downloads.wordpress.org/plugin/yaymail.4.4.8.zip', sha256: 'ead0e4e93877ba589425414b5c4e859380eb6be03e4042d6b25a2e4a940172b1', fil: 'yaymail/yaymail.php' },
 };
 if (process.argv[2] !== '--liste') {
   for (const [navn, g] of Object.entries(GRATIS)) {
