@@ -24,14 +24,17 @@ const LOGG = join(HER, 'logg');
 // tilvalg: én mappe per plugin i eksterne/ (ignorert av git), montert under
 // wp-content/plugins. De er inaktive til en suite aktiverer dem.
 const EKSTERNE = join(HER, 'eksterne');
-// Gratis plugins fra wordpress.org som en suite trenger, lastet ned til
-// eksterne/ første gang (også på GitHub Actions) og sjekket mot SHA-256.
-// Låst til versjonen butikken har: YayMail 4.4.8 (suiten henteblokk-yaymail).
-// wordpress.org pakker zipen på nytt når readme endres (09.12.2026: «Tested up
-// to: 7.2») — da endres SHA-256 uten at koden gjør det. Sjekk forskjellen før
-// summen byttes.
+// Gratis plugins som en suite trenger, lastet ned til eksterne/ første gang
+// (også på GitHub Actions) og sjekket mot SHA-256. Låst til versjonen
+// butikken har: YayMail 4.4.8 (suiten henteblokk-yaymail).
+// ⚠ Hentet fra en FAST KOPI i repoets egen forhåndsutgivelse `testvedlegg`,
+// ikke fra wordpress.org: wordpress.org pakker zipen på nytt når readme endres
+// (to ganger i desember 2026), og da ble suiten rød uten at koden var endret.
+// Ny versjon: sammenlign fil for fil med den forrige, få den godkjent, last
+// den opp som vedlegg på `testvedlegg` (`gh release upload testvedlegg …`) og
+// bytt url og sum her.
 const GRATIS = {
-  yaymail: { url: 'https://downloads.wordpress.org/plugin/yaymail.4.4.8.zip', sha256: 'ead0e4e93877ba589425414b5c4e859380eb6be03e4042d6b25a2e4a940172b1', fil: 'yaymail/yaymail.php' },
+  yaymail: { url: 'https://github.com/BendikB88/amendo-settings/releases/download/testvedlegg/yaymail.4.4.8.zip', sha256: 'a3709dc1011a4644948558d04966e35d7f176e1a5a0bf0cccbfa4bd5f6dd51e7', fil: 'yaymail/yaymail.php' },
 };
 if (process.argv[2] !== '--liste') {
   for (const [navn, g] of Object.entries(GRATIS)) {
