@@ -198,6 +198,12 @@ namespace {
             update_option('stub_kort_ordre', $o->get_id());
             return ['id' => $o->get_id()];
         }]);
+        // 1.4.56: butikken endrer statusen (i wp-admin) etter at den avbrutte ordren er betalt.
+        register_rest_route('amendo-test/v1', '/kortordre-sett-status', ['methods' => 'POST', 'permission_callback' => '__return_true', 'callback' => function($req) {
+            $o = wc_get_order((int) $req->get_param('id'));
+            $o->update_status((string) $req->get_param('status'));
+            return ['status' => $o->get_status()];
+        }]);
         register_rest_route('amendo-test/v1', '/kortordre-status', ['methods' => 'GET', 'permission_callback' => '__return_true', 'callback' => function($req) {
             $o = wc_get_order((int) $req->get_param('id'));
             return [

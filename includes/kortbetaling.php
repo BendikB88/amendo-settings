@@ -403,7 +403,9 @@ function amendo_kortbetaling_navn(WC_Order $ordre) {
  * «On hold» (`wc_maybe_reduce_stock_levels`), og avbrytingen la det tilbake.
  * Varene kan være solgt på nytt; butikken avgjør selv om ordren skal leveres
  * eller betalingen refunderes. Derfor `woocommerce_can_reduce_order_stock` =
- * false for akkurat denne ordren mens statusen settes.
+ * false for akkurat denne ordren mens statusen settes, og merket «lager
+ * trukket» settes tilbake til usann etterpå. Setter butikken ordren til
+ * «Behandler», trekker WooCommerce lageret da, som for en vanlig ordre.
  *
  * Ingen kundedata i e-posten eller loggen: ordrenummer, beløp og PSP.
  */
@@ -422,7 +424,7 @@ function amendo_kortbetaling_betalt_avbrutt(WC_Order $ordre, string $psp, string
     if ($avvik) {
         $linjer[] = 'Beløpet stemmer ikke med ordretotalen, som er ' . $kr($ore, $valuta) . '.';
     }
-    $linjer[] = 'Ordren er satt fra «Avbrutt» til «On hold», og lageret er IKKE trukket. Kontroller betalingen i Adyen, og avgjør om ordren skal behandles (sjekk at varene finnes) eller betalingen refunderes.';
+    $linjer[] = 'Ordren er satt fra «Avbrutt» til «On hold», og lageret er IKKE trukket (det trekkes hvis ordren settes til «Behandler»). Kontroller betalingen i Adyen, og avgjør om ordren skal behandles (sjekk at varene finnes) eller betalingen refunderes.';
 
     $id = $ordre->get_id();
     $sperr = function($kan, $o) use ($id) {
@@ -434,6 +436,11 @@ function amendo_kortbetaling_betalt_avbrutt(WC_Order $ordre, string $psp, string
     } finally {
         remove_filter('woocommerce_can_reduce_order_stock', $sperr, 999);
     }
+    // ⚠ wc_maybe_reduce_stock_levels() merker ordren «lager trukket» selv når
+    // filteret over stoppet trekket. Står merket, legger WooCommerce varene
+    // TILBAKE på lageret om ordren avbrytes igjen (10 → 11), og trekker dem
+    // aldri om butikken setter den til «Behandler». Merket skal si sannheten.
+    $ordre->get_data_store()->set_stock_reduced($id, false);
 
     // E-post til butikken.
     $til = '';
@@ -443,25 +450,14 @@ function amendo_kortbetaling_betalt_avbrutt(WC_Order $ordre, string $psp, string
     if (trim($til) === '') $til = (string) get_option('admin_email');
     $nr   = $ordre->get_order_number();
     $emne = 'Betaling på avbrutt ordre #' . $nr . ' – kontroller i Adyen';
-    $tekst = "Ordre #$nr var avbrutt, men kunden har betalt den.
-
-"
-        . 'Betalt: ' . ($betalt ?? 'ukjent beløp') . "
-"
-        . 'Ordretotal: ' . $kr($ore, $valuta) . ($avvik ? ' (stemmer IKKE med beløpet som er betalt)' : '') . "
-"
-        . 'Betalingsmåte: ' . $navn . "
-"
-        . ($psp !== '' ? "PSP-referanse: $psp
-" : '')
-        . "
-Ordren er satt til «On hold». Lageret er ikke trukket.
-"
-        . "Kontroller betalingen i Adyen, og avgjør om ordren skal behandles (sjekk at varene finnes) eller betalingen refunderes.
-
-"
-        . 'Ordren: ' . $ordre->get_edit_order_url() . "
-";
+    $tekst = "Ordre #$nr var avbrutt, men kunden har betalt den.\n\n"
+        . 'Betalt: ' . ($betalt ?? 'ukjent beløp') . "\n"
+        . 'Ordretotal: ' . $kr($ore, $valuta) . ($avvik ? ' (stemmer IKKE med beløpet som er betalt)' : '') . "\n"
+        . 'Betalingsmåte: ' . $navn . "\n"
+        . ($psp !== '' ? "PSP-referanse: $psp\n" : '')
+        . "\nOrdren er satt til «On hold». Lageret er ikke trukket; det trekkes hvis ordren settes til «Behandler».\n"
+        . "Kontroller betalingen i Adyen, og avgjør om ordren skal behandles (sjekk at varene finnes) eller betalingen refunderes.\n\n"
+        . 'Ordren: ' . $ordre->get_edit_order_url() . "\n";
     $sendt = $til !== '' && wp_mail($til, $emne, $tekst);
     if (!$sendt) {
         $ordre->add_order_note('E-posten til butikken om betalingen på den avbrutte ordren kunne ikke sendes.');

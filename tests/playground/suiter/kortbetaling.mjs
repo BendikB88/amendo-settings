@@ -281,12 +281,20 @@ await opt({ amendo_test_epost: null });
 r = await post('adyen-detaljer', { ordre_id: av.id, details: { redirectResult: 'abc' } });
 s = await status(av.id);
 sjekk('… samme retur igjen: fortsatt «On hold», ingen nye notater og ingen ny e-post', s.status === 'on-hold' && s.notater.length === antallNotater && vaare(s).length === 0 && s.lager === 10, s);
+// Butikken bestemmer: «Behandler» trekker lageret da, som for en vanlig ordre.
+await get('/amendo-test/v1/kortordre-sett-status', { id: av.id, status: 'processing' });
+s = await status(av.id);
+sjekk('… butikken setter den til «Behandler»: lageret trekkes da (10 → 9)', s.status === 'processing' && s.lager === 9 && s.lager_trukket, s);
 
 av = await avbruttRetur('feil_belop', { metode: 'vipps', metode_tittel: 'Vipps MobilePay' });
 an = avbruttNotat(av.s);
 sjekk('feil beløp: «On hold» med PSP', av.s.status === 'on-hold' && av.s.psp === 'PSP_DET' && av.s.transaksjon === 'PSP_DET', av.s);
 sjekk('… notatet har begge beløpene', an?.startsWith('Betalt etter at ordren var avbrutt: Adyen (Vipps MobilePay, headless-kasse) autoriserte 999,00 NOK (PSP_DET).') && an.includes('Beløpet stemmer ikke med ordretotalen, som er 235,30 NOK.'), av.s.notater);
 sjekk('… lageret er IKKE trukket', av.s.lager === 10 && !av.s.lager_trukket, av.s);
+// Avbryter butikken den igjen, skal ingenting legges TILBAKE på lageret.
+await get('/amendo-test/v1/kortordre-sett-status', { id: av.id, status: 'cancelled' });
+s = await status(av.id);
+sjekk('… avbrutt igjen av butikken: lageret står på 10 (ikke 11)', s.status === 'cancelled' && s.lager === 10, s);
 ep = vaare(av.s);
 sjekk('… én e-post med begge beløpene og advarselen', ep.length === 1 && ep[0].html.includes('Betalt: 999,00 NOK\n') && ep[0].html.includes('Ordretotal: 235,30 NOK (stemmer IKKE med beløpet som er betalt)\n'), ep);
 sjekk('… beløpet Adyen meldte er lagret', Number(av.s.betalt_ore) === 99900, av.s);
