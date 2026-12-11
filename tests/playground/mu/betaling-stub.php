@@ -43,6 +43,8 @@ namespace AOrder\Gateways\API {
                     case 'wp_error': return new \WP_Error(422, 'Unprocessable Entity');
                     // 1.4.55: Authorised med et annet beløp enn ordren (Klarna/Vipps tilbake via /adyen-detaljer).
                     case 'feil_belop': return (object) ['resultCode' => 'Authorised', 'pspReference' => 'PSP_DET', 'merchantReference' => "shop.test/$ordre", 'amount' => (object) ['value' => 99900, 'currency' => 'NOK']];
+                    // 1.4.56: Authorised med nøyaktig ordretotalen (23530 øre i kortordre).
+                    case 'riktig_belop': return (object) ['resultCode' => 'Authorised', 'pspReference' => 'PSP_DET', 'merchantReference' => "shop.test/$ordre", 'amount' => (object) ['value' => 23530, 'currency' => 'NOK']];
                     default:         return (object) ['resultCode' => 'Authorised', 'pspReference' => 'PSP_DET', 'merchantReference' => "shop.test/$ordre"];
                 }
             }
@@ -175,6 +177,13 @@ namespace {
         // 1.4.11: en ordre fra headless-kassen (`_nextjs_kasse`), eller uten merket.
         register_rest_route('amendo-test/v1', '/kortordre', ['methods' => 'POST', 'permission_callback' => '__return_true', 'callback' => function($req) {
             $ids = get_option('amendo_test_ids') ?: amendo_test_setup();
+            // 1.4.56: `lager` = antall på lager med lagerstyring på varen, 'av' = uten.
+            if ($req->get_param('lager') !== null) {
+                $p = wc_get_product($ids['brod']);
+                if ($req->get_param('lager') === 'av') { $p->set_manage_stock(false); }
+                else { $p->set_manage_stock(true); $p->set_stock_quantity((int) $req->get_param('lager')); }
+                $p->save();
+            }
             $o = wc_create_order();
             $o->add_product(wc_get_product($ids['brod']), 1);
             $o->set_billing_email('kort@example.com'); $o->set_billing_country('NO');
@@ -196,6 +205,10 @@ namespace {
                 'transaksjon' => $o->get_transaction_id(),
                 'metode'      => $o->get_payment_method(),
                 'metode_tittel' => $o->get_payment_method_title(),
+                // 1.4.56: lageret på varen i ordren, og e-post fanget av mu/v1429-test.php.
+                'lager'       => (function() { $ids = get_option('amendo_test_ids'); $p = $ids ? wc_get_product($ids['brod']) : null; return $p && $p->managing_stock() ? $p->get_stock_quantity() : null; })(),
+                'lager_trukket' => (bool) $o->get_data_store()->get_stock_reduced($o->get_id()),
+                'epost'       => get_option('amendo_test_epost', []),
                 'psp'         => $o->get_meta('_adyen_pspReference'),
                 // 1.4.44: beløpet beløpssikringen har lagret.
                 'betalt_ore'    => $o->get_meta('_amendo_betalt_ore'),

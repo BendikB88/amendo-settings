@@ -141,7 +141,8 @@ add_filter('rest_request_before_callbacks', function ($svar, $handler, $request)
             // ⚠ Og på ordren, ikke bare i minnet: webhooken kan komme i en
             // annen forespørsel enn den som fullfører betalingen (kortflyten
             // fullfører selv ved /adyen-detaljer), og da ville tallet vært
-            // borte. Gjelder Vipps og Klarna, som bare har denne veien inn.
+            // borte. (Vipps og Klarna fullføres også via /adyen-detaljer når
+            // kunden kommer tilbake — se kortbetaling.php.)
             $ordre = wc_get_order($id);
             if ($ordre instanceof WC_Order) {
                 amendo_belopssikring_lagre($ordre, (int) $verdi, $valuta, 'adyen-webhook');

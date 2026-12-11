@@ -384,6 +384,91 @@ function amendo_kortbetaling_navn(WC_Order $ordre) {
     return ($tittel !== '' ? $tittel . ', ' : '') . 'headless-kasse';
 }
 
+/*
+ * 1.4.56: AUTHORISED PÅ EN ORDRE SOM ALLEREDE ER AVBRUTT.
+ *
+ * Kunden kan godkjenne i Klarna, Vipps eller 3D Secure etter at ordren er
+ * avbrutt (av butikken, eller av WooCommerce når ventende ordrer ryddes). Fram
+ * til 1.4.55 skjedde da ingenting, fordi needs_payment() er usann for en
+ * avbrutt ordre: kunden var belastet, ordren sto «Avbrutt» uten notat, og
+ * kassen viste «Takk».
+ *
+ * Nå: «On hold» (aldri «Behandler» — varene kan være solgt til andre, og
+ * beløpet kan være feil), pspReference og transaksjons-ID lagres, et notat
+ * sier at ordren ble betalt etter at den var avbrutt (med begge beløpene når
+ * de ikke stemmer), og butikken får e-post til mottakeren av «Ny ordre» i
+ * WooCommerce (ellers admin-e-posten).
+ *
+ * ⚠⚠ LAGERET TREKKES IKKE. WooCommerce trekker lageret når en ordre går til
+ * «On hold» (`wc_maybe_reduce_stock_levels`), og avbrytingen la det tilbake.
+ * Varene kan være solgt på nytt; butikken avgjør selv om ordren skal leveres
+ * eller betalingen refunderes. Derfor `woocommerce_can_reduce_order_stock` =
+ * false for akkurat denne ordren mens statusen settes.
+ *
+ * Ingen kundedata i e-posten eller loggen: ordrenummer, beløp og PSP.
+ */
+function amendo_kortbetaling_betalt_avbrutt(WC_Order $ordre, string $psp, string $navn, $belop, int $ore) {
+    $valuta = $ordre->get_currency();
+    $kr = function($o, $v) { return number_format($o / 100, 2, ',', ' ') . ' ' . $v; };
+    $betalt = $belop ? $kr((int) $belop['ore'], $belop['valuta'] !== '' ? $belop['valuta'] : $valuta) : null;
+    $avvik  = $belop && ((int) $belop['ore'] !== $ore || ($belop['valuta'] !== '' && $belop['valuta'] !== $valuta));
+
+    $ordre->update_meta_data('_adyen_pspReference', $psp);
+    if ($psp !== '') $ordre->set_transaction_id($psp);
+
+    $linjer = [
+        'Betalt etter at ordren var avbrutt: Adyen (' . $navn . ') autoriserte ' . ($betalt ?? 'et ukjent beløp') . ($psp !== '' ? " ($psp)" : '') . '.',
+    ];
+    if ($avvik) {
+        $linjer[] = 'Beløpet stemmer ikke med ordretotalen, som er ' . $kr($ore, $valuta) . '.';
+    }
+    $linjer[] = 'Ordren er satt fra «Avbrutt» til «On hold», og lageret er IKKE trukket. Kontroller betalingen i Adyen, og avgjør om ordren skal behandles (sjekk at varene finnes) eller betalingen refunderes.';
+
+    $id = $ordre->get_id();
+    $sperr = function($kan, $o) use ($id) {
+        return ($o instanceof WC_Order && $o->get_id() === $id) ? false : $kan;
+    };
+    add_filter('woocommerce_can_reduce_order_stock', $sperr, 999, 2);
+    try {
+        $ordre->update_status('on-hold', implode(' ', $linjer));
+    } finally {
+        remove_filter('woocommerce_can_reduce_order_stock', $sperr, 999);
+    }
+
+    // E-post til butikken.
+    $til = '';
+    $mailer = function_exists('WC') ? WC()->mailer() : null;
+    $epost  = $mailer ? ($mailer->get_emails()['WC_Email_New_Order'] ?? null) : null;
+    if ($epost && method_exists($epost, 'get_recipient')) $til = (string) $epost->get_recipient();
+    if (trim($til) === '') $til = (string) get_option('admin_email');
+    $nr   = $ordre->get_order_number();
+    $emne = 'Betaling på avbrutt ordre #' . $nr . ' – kontroller i Adyen';
+    $tekst = "Ordre #$nr var avbrutt, men kunden har betalt den.
+
+"
+        . 'Betalt: ' . ($betalt ?? 'ukjent beløp') . "
+"
+        . 'Ordretotal: ' . $kr($ore, $valuta) . ($avvik ? ' (stemmer IKKE med beløpet som er betalt)' : '') . "
+"
+        . 'Betalingsmåte: ' . $navn . "
+"
+        . ($psp !== '' ? "PSP-referanse: $psp
+" : '')
+        . "
+Ordren er satt til «On hold». Lageret er ikke trukket.
+"
+        . "Kontroller betalingen i Adyen, og avgjør om ordren skal behandles (sjekk at varene finnes) eller betalingen refunderes.
+
+"
+        . 'Ordren: ' . $ordre->get_edit_order_url() . "
+";
+    $sendt = $til !== '' && wp_mail($til, $emne, $tekst);
+    if (!$sendt) {
+        $ordre->add_order_note('E-posten til butikken om betalingen på den avbrutte ordren kunne ikke sendes.');
+    }
+    amendo_betaling_logg("kortbetaling: ordre $id betalt etter at den var avbrutt — satt til on-hold" . ($avvik ? ', beløpet stemmer ikke' : '') . ($sendt ? '' : ', e-posten feilet'));
+}
+
 /**
  * Tolker resultCode fra /payments og /payments/details, oppdaterer ordren og
  * svarer kassen: { resultCode, amount?, action?, pspReference?, refusalReason? }.
@@ -425,6 +510,11 @@ function amendo_kortbetaling_resultat(WC_Order $ordre, array $svar, int $ore) {
             // Beløpet Adyen autoriserte, når svaret har det, skal være ordrens.
             $autorisert = $belop ? $belop['ore'] : null;
             $valutaAvvik = $belop && $belop['valuta'] !== '' && $belop['valuta'] !== $ordre->get_currency();
+            // 1.4.56: betalt etter at ordren var avbrutt — se funksjonen.
+            if ($ordre->has_status('cancelled')) {
+                amendo_kortbetaling_betalt_avbrutt($ordre, $psp, $navn, $belop, $ore);
+                break;
+            }
             if ($autorisert !== null && ((int) $autorisert !== $ore || $valutaAvvik)) {
                 // ⚠ Beløpssikring (1.4.41): «On hold» med notat, ALDRI
                 // «Behandler» — se includes/belopssikring.php. Transaksjonen

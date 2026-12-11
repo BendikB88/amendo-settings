@@ -232,6 +232,79 @@ sjekk('kort: betalingsmåten byttet til kort, notatet med kortgatewayens tittel'
 sjekk('… ikke Klarna i notatene', !s.notater.some(n => n.includes('Klarna')), s.notater);
 await opt({ stub_detaljer_svar: 'authorised' });
 
+console.log('\nBetalt etter at ordren var avbrutt (1.4.56)');
+// Kunden godkjenner i Klarna/Vipps/3DS etter at ordren er avbrutt. Fram til
+// 1.4.55 skjedde ingenting (needs_payment() er usann): kunden belastet, ordren
+// «Avbrutt» uten notat. Nå: «On hold», PSP, notat, e-post til butikken, og
+// lageret trekkes IKKE.
+await opt({ amendo_test_epost_fang: '1', amendo_test_epost: null, amendo_test_epost_feil: null,
+  woocommerce_new_order_settings: { enabled: 'yes', recipient: 'ordre@butikk.test' } });
+const vaare = s => (s.epost || []).filter(e => e.emne.startsWith('Betaling på avbrutt ordre'));
+const avbruttNotat = s => s.notater.find(n => n.startsWith('Betalt etter at ordren var avbrutt'));
+const avbruttRetur = async (svar, metode = { metode: 'klarna', metode_tittel: 'Klarna' }) => {
+  const { id } = await ordre({ ...metode, status: 'cancelled', lager: 10 });
+  const før = await status(id);
+  await opt({ stub_kort_ordre: id, stub_detaljer_svar: svar, amendo_test_epost: null });
+  const r = await post('adyen-detaljer', { ordre_id: id, details: { redirectResult: 'abc' } });
+  return { id, før, r, s: await status(id) };
+};
+
+// Kontroll: varen har lagerstyring, så en vanlig betaling trekker lageret.
+({ id } = await ordre({ lager: 10, metode: 'klarna', metode_tittel: 'Klarna' }));
+await opt({ stub_kort_ordre: id, stub_detaljer_svar: 'riktig_belop' });
+await post('adyen-detaljer', { ordre_id: id, details: { redirectResult: 'abc' } });
+s = await status(id);
+sjekk('kontroll: ventende ordre betalt → «Behandler» og lageret trukket (10 → 9)', s.status === 'processing' && s.lager === 9 && s.lager_trukket, s);
+
+let av = await avbruttRetur('riktig_belop');
+sjekk('riktig beløp: ordren sto avbrutt med 10 på lager før', av.før.status === 'cancelled' && av.før.lager === 10, av.før);
+sjekk('… Adyens svar videre til kassen (Authorised, 200)', av.r.status === 200 && av.r.json?.resultCode === 'Authorised', av.r.json);
+sjekk('… ordren satt til «On hold», ikke «Behandler»', av.s.status === 'on-hold', av.s.status);
+sjekk('… pspReference og transaksjons-ID lagret', av.s.psp === 'PSP_DET' && av.s.transaksjon === 'PSP_DET', av.s);
+let an = avbruttNotat(av.s);
+sjekk('… notatet: betalt etter at ordren var avbrutt, med betalingsmåte, beløp og PSP',
+  an?.startsWith('Betalt etter at ordren var avbrutt: Adyen (Klarna, headless-kasse) autoriserte 235,30 NOK (PSP_DET).'), av.s.notater);
+sjekk('… notatet sier «On hold» og at lageret ikke er trukket', /«Avbrutt» til «On hold», og lageret er IKKE trukket/.test(an || ''), an);
+sjekk('… riktig beløp: ingen beløpsadvarsel', !/stemmer ikke/.test(an || ''), an);
+sjekk('… lageret er IKKE trukket (fortsatt 10)', av.s.lager === 10 && !av.s.lager_trukket, av.s);
+sjekk('… beløpet lagret på ordren', Number(av.s.betalt_ore) === 23530 && av.s.betalt_kilde === 'kort/adyen', av.s);
+let ep = vaare(av.s);
+sjekk('… én e-post til butikken, til mottakeren av «Ny ordre»', ep.length === 1 && JSON.stringify(ep[0].til) === '["ordre@butikk.test"]', ep);
+sjekk('… emnet har ordrenummeret', ep[0]?.emne === `Betaling på avbrutt ordre #${av.id} – kontroller i Adyen`, ep[0]?.emne);
+sjekk('… innholdet: betalt, ordretotal, betalingsmåte, PSP, lager og lenke',
+  ['Betalt: 235,30 NOK\n', 'Ordretotal: 235,30 NOK\n', 'Betalingsmåte: Klarna, headless-kasse\n', 'PSP-referanse: PSP_DET\n', 'Lageret er ikke trukket'].every(t => ep[0]?.html.includes(t))
+  && new RegExp(`(post|id)=${av.id}(?!\\d)`).test(ep[0]?.html || ''), ep[0]?.html);
+sjekk('… ingen kundedata i e-posten', !/kort@example\.com/.test(ep[0]?.html || ''), ep[0]?.html);
+// Samme retur en gang til (webhooken eller en ny fane): ingenting nytt.
+const antallNotater = av.s.notater.length;
+await opt({ amendo_test_epost: null });
+r = await post('adyen-detaljer', { ordre_id: av.id, details: { redirectResult: 'abc' } });
+s = await status(av.id);
+sjekk('… samme retur igjen: fortsatt «On hold», ingen nye notater og ingen ny e-post', s.status === 'on-hold' && s.notater.length === antallNotater && vaare(s).length === 0 && s.lager === 10, s);
+
+av = await avbruttRetur('feil_belop', { metode: 'vipps', metode_tittel: 'Vipps MobilePay' });
+an = avbruttNotat(av.s);
+sjekk('feil beløp: «On hold» med PSP', av.s.status === 'on-hold' && av.s.psp === 'PSP_DET' && av.s.transaksjon === 'PSP_DET', av.s);
+sjekk('… notatet har begge beløpene', an?.startsWith('Betalt etter at ordren var avbrutt: Adyen (Vipps MobilePay, headless-kasse) autoriserte 999,00 NOK (PSP_DET).') && an.includes('Beløpet stemmer ikke med ordretotalen, som er 235,30 NOK.'), av.s.notater);
+sjekk('… lageret er IKKE trukket', av.s.lager === 10 && !av.s.lager_trukket, av.s);
+ep = vaare(av.s);
+sjekk('… én e-post med begge beløpene og advarselen', ep.length === 1 && ep[0].html.includes('Betalt: 999,00 NOK\n') && ep[0].html.includes('Ordretotal: 235,30 NOK (stemmer IKKE med beløpet som er betalt)\n'), ep);
+sjekk('… beløpet Adyen meldte er lagret', Number(av.s.betalt_ore) === 99900, av.s);
+
+av = await avbruttRetur('authorised');
+an = avbruttNotat(av.s);
+sjekk('uten beløp fra Adyen: «On hold», «et ukjent beløp», lageret urørt, e-post', av.s.status === 'on-hold' && /autoriserte et ukjent beløp \(PSP_DET\)/.test(an || '') && av.s.lager === 10 && vaare(av.s).length === 1, av.s);
+
+av = await avbruttRetur('refused');
+sjekk('Refused på avbrutt ordre: fortsatt avbrutt, ingen e-post, lageret urørt', av.s.status === 'cancelled' && !avbruttNotat(av.s) && vaare(av.s).length === 0 && av.s.lager === 10, av.s);
+
+await opt({ amendo_test_epost_feil: '1' });
+av = await avbruttRetur('riktig_belop');
+sjekk('e-posten feiler: fortsatt «On hold», notat om at e-posten ikke ble sendt', av.s.status === 'on-hold' && av.s.notater.some(n => n.includes('kunne ikke sendes')), av.s.notater);
+
+await opt({ amendo_test_epost_feil: null, amendo_test_epost_fang: null, amendo_test_epost: null, woocommerce_new_order_settings: null, stub_detaljer_svar: 'authorised' });
+await ordre({ lager: 'av' });
+
 // Rydder til slutt, etter alle provene — den nuller kassens secret.
 await opt({ amendo_kasse_secret: null, stub_kort_svar: null, stub_detaljer_svar: null });
 
