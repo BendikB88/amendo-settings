@@ -209,9 +209,15 @@ jQuery(function($) {
     var tidGyldig = function(v) { return /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(String(v || '').trim()); };
     function apneUtenTid() {
         var feil = [];
-        $('#avdelinger-liste .avdeling-kort').each(function(i) {
+        // 1.4.57: leveringstidene (bare når «Egne leveringstider» er på) etter avdelingene.
+        var kort = $('#avdelinger-liste .avdeling-kort').get();
+        var lev = $('#levering-leveringstider');
+        lev.find('.amendo-mangler-tid').removeClass('amendo-mangler-tid').find('input[type="time"]').attr('aria-invalid', null);
+        if (lev.find('.amendo-leveringstider-aktiv').prop('checked')) kort.push(lev.get(0));
+        $(kort).each(function(i) {
             var kort = $(this);
-            var navn = String(kort.find('.avdeling-navn-input').val() || '').trim() || ('Avdeling ' + (i + 1));
+            var levering = kort.is('#levering-leveringstider');
+            var navn = levering ? 'Levering' : (String(kort.find('.avdeling-navn-input').val() || '').trim() || ('Avdeling ' + (i + 1)));
             kort.find('.åpningstider-rad').each(function() {
                 var rad = $(this);
                 var aapen = rad.find('input[type="checkbox"]').prop('checked');
@@ -219,13 +225,16 @@ jQuery(function($) {
                 var mangler = aapen && tider.filter(function() { return !tidGyldig(this.value); }).length > 0;
                 rad.toggleClass('amendo-mangler-tid', !!mangler);
                 tider.attr('aria-invalid', mangler ? 'true' : null);
-                if (mangler) feil.push({ navn: navn, dag: rad.find('.dag-navn').text().trim().toLowerCase(), felt: tider.filter(function() { return !tidGyldig(this.value); }).get(0) });
+                if (mangler) feil.push({ levering: levering, navn: navn, dag: rad.find('.dag-navn').text().trim().toLowerCase(), felt: tider.filter(function() { return !tidGyldig(this.value); }).get(0) });
             });
         });
         return feil;
     }
-    $(document).on('input change', '#avdelinger-liste .åpningstider-rad input', function() {
-        if ($('#avdelinger-liste .amendo-mangler-tid').length || $('#amendo-uten-tid').length) {
+    $(document).on('change', '#levering-leveringstider .amendo-leveringstider-aktiv', function() {
+        $('#levering-leveringstider .amendo-leveringstider-tider').prop('hidden', !this.checked);
+    });
+    $(document).on('input change', '#avdelinger-liste .åpningstider-rad input, #levering-leveringstider input', function() {
+        if ($('.amendo-mangler-tid').length || $('#amendo-uten-tid').length) {
             var feil = apneUtenTid();
             if (!feil.length) $('#amendo-uten-tid').remove();
         }
@@ -239,9 +248,9 @@ jQuery(function($) {
         e.stopImmediatePropagation();
         var tekst = $.map(feil.slice(0, 10), function(f) { return f.navn + ' – ' + f.dag; }).join(', ');
         $('<div id="amendo-uten-tid" class="amendo-notice amendo-notice-avvist" role="alert">')
-            .text('⚠ Ikke lagret: en avdeling er merket åpen uten klokkeslett (' + tekst + '). Fyll inn fra og til, eller fjern «Åpen».')
-            .prependTo('#tab-avdelinger');
-        $('.amendo-tab[data-tab="avdelinger"]').trigger('click');
+            .text('⚠ Ikke lagret: en dag er merket åpen uten klokkeslett (' + tekst + '). Fyll inn fra og til, eller fjern «Åpen».')
+            .prependTo(feil[0].levering ? '#tab-levering' : '#tab-avdelinger');
+        $('.amendo-tab[data-tab="' + (feil[0].levering ? 'levering' : 'avdelinger') + '"]').trigger('click');
         if (feil[0].felt) feil[0].felt.focus();
     });
 

@@ -81,6 +81,122 @@ function amendo_avdelinger_uten_tid(array $post) {
     return $ut;
 }
 
+// ── Leveringstider (1.4.57) ─────────────────────────────────────────────────
+//
+// `levering.leveringstider` i /leveringsregler (Bendik, 18.12.2026): dagene og
+// klokkeslettene det kan leveres, i SAMME form som en avdelings åpningstider —
+// { mandag: { åpen: "1"|"0", fra: "HH:MM", til: "HH:MM" }, …, søndag } — og
+// med samme editor i admin (amendo_apningstider_editor()).
+//
+// ⚠ Standard er null: en butikk som ikke har slått på «Egne leveringstider»,
+// får null, og nettsiden gjør som i dag. Slått av igjen = null igjen.
+// Lagres som én option med delen `leveringstider` (includes/lagring.php) og
+// markøren `levering_leveringstider_finnes`. En åpen dag uten klokkeslett
+// avviser hele lagringen, som for avdelingene («Levering:dag»).
+
+const AMENDO_UKEDAGER = ['mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag', 'søndag'];
+
+/** «09:30» / «09:30:00» → «09:30», ellers ''. */
+function amendo_klokkeslett_hhmm($v) {
+    return amendo_klokkeslett_gyldig($v) ? substr(trim($v), 0, 5) : '';
+}
+
+/** Alle sju dagene i fast rekkefølge, rensede. Åpen bare med gyldig fra og til. */
+function amendo_leveringstider_rens(array $raa) {
+    $ut = [];
+    foreach (AMENDO_UKEDAGER as $dag) {
+        $t = is_array($raa[$dag] ?? null) ? $raa[$dag] : [];
+        $fra = amendo_klokkeslett_hhmm($t['fra'] ?? null);
+        $til = amendo_klokkeslett_hhmm($t['til'] ?? null);
+        $apen = in_array($t['åpen'] ?? '0', ['1', 1, true], true) && $fra !== '' && $til !== '';
+        $ut[$dag] = ['åpen' => $apen ? '1' : '0', 'fra' => $fra, 'til' => $til];
+    }
+    return $ut;
+}
+
+/** Til /leveringsregler: null (ikke satt = som i dag) eller de sju dagene. */
+function amendo_leveringstider() {
+    $v = get_option('amendo_levering_leveringstider', '');
+    return is_array($v) ? amendo_leveringstider_rens($v) : null;
+}
+
+/** Skal leveringstidene lagres fra dette skjemaet? Markør + lagringsdel. */
+function amendo_leveringstider_sendt(array $post) {
+    return isset($post['levering_leveringstider_finnes']) && amendo_lagring_skal_lagre($post, 'leveringstider');
+}
+
+/** «Levering:dag» for åpne dager uten gyldig klokkeslett, når egne tider er på. */
+function amendo_leveringstider_uten_tid(array $post) {
+    if (!amendo_leveringstider_sendt($post) || empty($post['levering_leveringstider_aktiv'])) return [];
+    $ut = [];
+    foreach (AMENDO_UKEDAGER as $dag) {
+        $t = $post['levering_leveringstider'][$dag] ?? null;
+        if (!is_array($t) || !isset($t['åpen'])) continue;
+        if (amendo_klokkeslett_gyldig($t['fra'] ?? null) && amendo_klokkeslett_gyldig($t['til'] ?? null)) continue;
+        $ut[] = 'Levering:' . $dag;
+    }
+    return $ut;
+}
+
+/** Fra $_POST (wp_unslash-et). Avkrysset dag = åpen, som avdelingene. */
+function amendo_leveringstider_lagre(array $post) {
+    if (!amendo_leveringstider_sendt($post)) return;
+    if (empty($post['levering_leveringstider_aktiv'])) {
+        update_option('amendo_levering_leveringstider', '');
+        return;
+    }
+    $raa = is_array($post['levering_leveringstider'] ?? null) ? $post['levering_leveringstider'] : [];
+    $dager = [];
+    foreach (AMENDO_UKEDAGER as $dag) {
+        $t = is_array($raa[$dag] ?? null) ? $raa[$dag] : [];
+        $dager[$dag] = ['åpen' => isset($t['åpen']) ? '1' : '0', 'fra' => $t['fra'] ?? '', 'til' => $t['til'] ?? ''];
+    }
+    update_option('amendo_levering_leveringstider', amendo_leveringstider_rens($dager));
+}
+
+/**
+ * Editoren for åpningstider: Dag / Åpen / Fra / Til. Den samme i Avdelinger
+ * (`avdelinger[i][åpningstider]`) og Levering (`levering_leveringstider`).
+ */
+function amendo_apningstider_editor($prefiks, $tider, $standard = ['åpen' => '1', 'fra' => '09:00', 'til' => '17:00']) {
+    $p = esc_attr($prefiks);
+    ?>
+    <div class="åpningstider-grid">
+        <div class="åpningstider-header"><span>Dag</span><span>Åpen</span><span>Fra</span><span>Til</span></div>
+        <?php foreach (AMENDO_UKEDAGER as $dag):
+            $t = (is_array($tider) ? ($tider[$dag] ?? null) : null) ?: $standard;
+        ?>
+        <div class="åpningstider-rad">
+            <span class="dag-navn"><?php echo ucfirst($dag); ?></span>
+            <label class="toggle">
+                <input type="checkbox" name="<?php echo $p; ?>[<?php echo $dag; ?>][åpen]" <?php checked($t['åpen'] ?? '0', '1'); ?>>
+                <span class="toggle-slider"></span>
+            </label>
+            <input type="time" name="<?php echo $p; ?>[<?php echo $dag; ?>][fra]" value="<?php echo esc_attr($t['fra'] ?? ''); ?>">
+            <input type="time" name="<?php echo $p; ?>[<?php echo $dag; ?>][til]" value="<?php echo esc_attr($t['til'] ?? ''); ?>">
+        </div>
+        <?php endforeach; ?>
+    </div>
+    <?php
+}
+
+/** I Levering-kortet. */
+function amendo_leveringstider_felt() {
+    $tider = amendo_leveringstider();
+    ?>
+    <div class="amendo-field" id="levering-leveringstider" data-amendo-del="leveringstider">
+        <?php amendo_lagring_felt('leveringstider'); ?>
+        <input type="hidden" name="levering_leveringstider_finnes" value="1">
+        <label>Leveringstider</label>
+        <label><input type="checkbox" name="levering_leveringstider_aktiv" value="1" class="amendo-leveringstider-aktiv" <?php checked($tider !== null); ?>> Egne leveringstider</label>
+        <p class="field-help">Dagene og klokkeslettene nettsiden kan levere. Av = som i dag.</p>
+        <div class="amendo-leveringstider-tider"<?php echo $tider === null ? ' hidden' : ''; ?>>
+            <?php amendo_apningstider_editor('levering_leveringstider', $tider); ?>
+        </div>
+    </div>
+    <?php
+}
+
 // ── Antallsregler ───────────────────────────────────────────────────────────
 
 /** De lagrede reglene, rensede. */

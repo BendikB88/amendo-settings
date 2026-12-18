@@ -156,9 +156,9 @@ b = await bygg();
 sjekk('hjorneradius « 12 » etter 12: samme verdi, ingen jobb', b.om === null, b.status.venter);
 await lagre({ nettside_finnes: '1', design_primærfarge: '#000000', design_font_brodtekst: 'Inter', design_hjorneradius: '0' });
 b = await bygg();
-sjekk('lagret fra admin: én jobb med de tre feltene', b.om !== null && b.om <= 120 && J(b.status.venter) === J(['design.primærfarge', 'design.font_brodtekst', 'design.hjorneradius']), [b.om, b.status.venter]);
+sjekk('lagret fra admin: én jobb med de tre feltene', b.om !== null && b.om <= 120 && J([...b.status.venter].sort()) === J(['design.font_brodtekst', 'design.hjorneradius', 'design.primærfarge']), [b.om, b.status.venter]);
 b = await bygg({ kode: 201, kjor: true });
-sjekk('jobben: ett POST, feltene i siste bygg', b.kall.length === 1 && b.status.sist?.status === 'startet' && J(b.status.sist.felter) === J(['design.primærfarge', 'design.font_brodtekst', 'design.hjorneradius']), [b.kall.length, b.status.sist]);
+sjekk('jobben: ett POST, feltene i siste bygg', b.kall.length === 1 && b.status.sist?.status === 'startet' && J([...b.status.sist.felter].sort()) === J(['design.font_brodtekst', 'design.hjorneradius', 'design.primærfarge']), [b.kall.length, b.status.sist]);
 await sett({ amendo_design_primærfarge: null, amendo_design_sekundærfarge: null, amendo_design_forsideflate: null, amendo_design_hjorneradius: null });
 await bygg({ nullstill: true });
 await lagre({ design_primærfarge: '', design_sekundærfarge: '', design_forsideflate: '', design_hjorneradius: '' });
@@ -206,7 +206,7 @@ sjekk('avdelingene ikke endret (flagget 0): en gammel åpen dag uten tid stopper
 r = await lagre({ amendo_endret: { avdelinger: '1' }, avdelinger: [avd('Sentrum', { mandag: { åpen: 'on', fra: '', til: '' } })] });
 sjekk('flagget 1: avvist', decodeURIComponent(r.til || '').includes('uten_tid=Sentrum:mandag'), r.til);
 html = await side('&uten_tid=' + encodeURIComponent('Sentrum:mandag,Nord:fredag'));
-sjekk('meldingen i admin etter avvist lagring', html.includes('Ikke lagret: en avdeling er merket åpen uten klokkeslett (Sentrum – mandag, Nord – fredag)'));
+sjekk('meldingen i admin etter avvist lagring', html.includes('Ikke lagret: en dag er merket åpen uten klokkeslett (Sentrum – mandag, Nord – fredag)'));
 html = await side('&uten_tid=' + encodeURIComponent('<script>x</script>:mandag'));
 sjekk('meldingen er escapet', !html.includes('<script>x</script>'));
 

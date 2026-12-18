@@ -139,7 +139,8 @@ add_action('admin_post_amendo_save_settings', function() {
 
     // ⚠ 1.4.57: en åpen dag uten klokkeslett avviser HELE lagringen, før noe
     // lagres — se amendo_avdelinger_uten_tid().
-    $uten_tid = amendo_avdelinger_uten_tid($_POST);
+    // Leveringstidene (1.4.57) på samme måte, som «Levering:dag».
+    $uten_tid = array_slice(array_merge(amendo_avdelinger_uten_tid($_POST), amendo_leveringstider_uten_tid($_POST)), 0, 10);
     if ($uten_tid) {
         wp_redirect(admin_url('admin.php?page=amendo-settings&uten_tid=' . rawurlencode(implode(',', $uten_tid)) . amendo_admin_fane_param($_POST)));
         exit;
@@ -219,6 +220,7 @@ add_action('admin_post_amendo_save_settings', function() {
     if (isset($_POST['antall_regler_finnes']) && amendo_lagring_skal_lagre($_POST, 'antallregler')) {
         amendo_antall_regler_lagre($_POST);
     }
+    amendo_leveringstider_lagre($_POST); // 1.4.57 — markør og lagringsdel sjekkes der
 
     // Kategori-regler
     if (!amendo_lagring_skal_lagre($_POST, 'kategoriregler')) {
@@ -452,7 +454,8 @@ function amendo_get_leveringsregler() {
             'tidsluke_minutter'  => intval(get_option('amendo_levering_tidsluke', 60)),
             'prosesseringstid'   => intval(get_option('amendo_levering_prosesseringstid', 2)),
             'har_wolt'           => !empty(get_option('amendo_wolt_api_key', '')),
-        ] + amendo_mal_levering_regler(), // 1.4.23: min_timer, luke_minutter, krever_gruppe — se includes/mal.php.
+        ] + amendo_mal_levering_regler() // 1.4.23: min_timer, luke_minutter, krever_gruppe — se includes/mal.php.
+          + ['leveringstider' => amendo_leveringstider()], // 1.4.57: null = som i dag — se includes/leveringsregler.php.
         'kategori_regler' => array_map(function($r) {
             // 1.4.18: navnet, til «Kaker trenger 3 virkedager». null når slettet.
             return $r + ['kategori_navn' => amendo_leveringsregler_kategorinavn($r['kategori_id'] ?? 0)];
@@ -584,7 +587,7 @@ function amendo_settings_page() {
         <div class="amendo-header">
             <div class="amendo-logo">⚙️ Amendo Innstillinger</div>
             <?php if (!empty($_GET['uten_tid'])): // 1.4.57 ?>
-            <div class="amendo-notice amendo-notice-avvist">⚠ Ikke lagret: en avdeling er merket åpen uten klokkeslett (<?php echo esc_html(implode(', ', array_map(function($x) { return str_replace(':', ' – ', $x); }, explode(',', sanitize_text_field(wp_unslash((string) $_GET['uten_tid'])))))); ?>). Fyll inn fra og til, eller fjern «Åpen», og lagre på nytt.</div>
+            <div class="amendo-notice amendo-notice-avvist">⚠ Ikke lagret: en dag er merket åpen uten klokkeslett (<?php echo esc_html(implode(', ', array_map(function($x) { return str_replace(':', ' – ', $x); }, explode(',', sanitize_text_field(wp_unslash((string) $_GET['uten_tid'])))))); ?>). Fyll inn fra og til, eller fjern «Åpen», og lagre på nytt.</div>
             <?php endif; ?>
             <?php if (!empty($_GET['avvist'])):
                 $deler = array_map('amendo_lagring_navn', array_filter(explode(',', sanitize_text_field(wp_unslash((string) $_GET['avvist'])))));
@@ -788,22 +791,7 @@ function amendo_settings_page() {
                                 </div>
                                 <div class="amendo-field">
                                     <label>Åpningstider</label>
-                                    <div class="åpningstider-grid">
-                                        <div class="åpningstider-header"><span>Dag</span><span>Åpen</span><span>Fra</span><span>Til</span></div>
-                                        <?php foreach ($dager as $dag):
-                                            $t = $avd['åpningstider'][$dag] ?? ['åpen'=>'1','fra'=>'09:00','til'=>'17:00'];
-                                        ?>
-                                        <div class="åpningstider-rad">
-                                            <span class="dag-navn"><?php echo ucfirst($dag); ?></span>
-                                            <label class="toggle">
-                                                <input type="checkbox" name="avdelinger[<?php echo $i; ?>][åpningstider][<?php echo $dag; ?>][åpen]" <?php checked($t['åpen'],'1'); ?>>
-                                                <span class="toggle-slider"></span>
-                                            </label>
-                                            <input type="time" name="avdelinger[<?php echo $i; ?>][åpningstider][<?php echo $dag; ?>][fra]" value="<?php echo esc_attr($t['fra']); ?>">
-                                            <input type="time" name="avdelinger[<?php echo $i; ?>][åpningstider][<?php echo $dag; ?>][til]" value="<?php echo esc_attr($t['til']); ?>">
-                                        </div>
-                                        <?php endforeach; ?>
-                                    </div>
+                                    <?php amendo_apningstider_editor('avdelinger[' . $i . '][åpningstider]', $avd['åpningstider'] ?? []); // 1.4.57: samme editor som Levering ?>
                                 </div>
 
                                 <div class="amendo-field" style="margin-top:20px;padding-top:20px;border-top:1px solid #e5e7eb;">
@@ -983,6 +971,7 @@ function amendo_settings_page() {
                         </div>
                     </div>
                     <?php amendo_mal_levering_felt(); // 1.4.23 ?>
+                    <?php amendo_leveringstider_felt(); // 1.4.57 ?>
                 </div>
 
                 <div class="amendo-card">

@@ -35,6 +35,7 @@ function amendo_lagring_deler() {
         'stengte'        => 'amendo_stengte_perioder',
         'kategoriregler' => 'amendo_kategori_regler',
         'antallregler'   => 'amendo_antall_regler',
+        'leveringstider' => 'amendo_levering_leveringstider', // 1.4.57
     ]);
 }
 
@@ -79,6 +80,7 @@ function amendo_lagring_navn($del) {
     $navn = apply_filters('amendo_lagring_navn', [
         'forside' => 'Forside', 'meny' => 'Meny', 'kategorirad' => 'Kategoriraden',
         'avdelinger' => 'Avdelinger', 'stengte' => 'Stengte perioder', 'kategoriregler' => 'Kategori-overstyringer', 'antallregler' => 'Antallsregler',
+        'leveringstider' => 'Leveringstider',
     ]);
     return $navn[$del] ?? $del;
 }
