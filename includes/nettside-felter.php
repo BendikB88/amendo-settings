@@ -16,6 +16,25 @@
  *                             #rgb/#rrggbb. '' = temaets farge.
  *   design.font_overskrift  { familie, url } — '' = temaets font. url bare
  *                           https (den havner i en CSS @import).
+ *
+ * 1.4.57 (Bendik, 18.12.2026 — retail-malen leser designet fra /settings):
+ *   design.primærfarge,     '' eller #rgb/#rrggbb. '' når de aldri er lagret
+ *   design.sekundærfarge    (før: #b45309 og #1c1917, som malen ikke kunne
+ *                           skille fra et bevisst valg). Lagret verdi står.
+ *   design.font_brodtekst   { familie } — '' = temaets font.
+ *   design.font_overskrift  familie velges nå fra malens fontutvalg
+ *                           (AMENDO_NETTSIDE_FONTER, nedtrekksliste i admin);
+ *                           feltet for Google-adressen er borte fra admin, og
+ *                           en lagring derfra gir url ''. `url` står fortsatt
+ *                           i svaret (bakoverkompatibelt), og en lagret
+ *                           familie utenfor utvalget beholdes til noen velger
+ *                           en annen (malen bruker ALDRI url — se
+ *                           retail-mal src/themes/fonter.ts).
+ *   design.forsideflate     '' eller #rgb/#rrggbb — fargen på forsidens flate
+ *                           (heroen uten bilde). '' = temaets.
+ *   design.hjorneradius     null eller heltall 0–40 (px), hjørneradius på
+ *                           kort og knapper. null = temaets.
+ *   Alle design.* starter et nytt bygg (includes/bygg.php).
  *   drift.rydd_aktiv        false — som RYDD_AKTIV uten verdi (rydderutinen
  *                           kansellerer ingenting)
  *   drift.belopssikring     true  — som BELOPSSIKRING uten verdi (på)
@@ -51,6 +70,14 @@ const AMENDO_NETTSIDE_FARGER = [
     'heroAccent'      => 'Aksent i toppbildet',
     'gold'            => 'Gull (detaljer)',
 ];
+
+/**
+ * Malens fontutvalg (retail-mal src/themes/fontutvalg.json), i rekkefølgen
+ * Bendik ga 18.12.2026. Verdien som lagres og sendes er NAVNET; malen slår
+ * det opp selv (selvhostet, aldri Google-adresse).
+ */
+const AMENDO_NETTSIDE_FONTER = ['Playfair Display', 'Lora', 'Poppins', 'Montserrat', 'Inter', 'Bricolage Grotesque', 'DM Sans', 'Georgia'];
+const AMENDO_NETTSIDE_RADIUS_MAKS = 40;
 
 const AMENDO_NETTSIDE_BRANSJER = ['bakeri' => 'Bakeri', 'annet' => 'Annet'];
 const AMENDO_NETTSIDE_DOMENER_MAKS = 20;
@@ -120,6 +147,43 @@ function amendo_nettside_font_rens($inn) {
     return ['familie' => $familie, 'url' => $url];
 }
 
+/** `'Playfair Display', serif` → `playfair display` (som fontnøkkel() i malen). */
+function amendo_nettside_fontnokkel($v) {
+    $v = trim(explode(',', is_scalar($v) ? (string) $v : '')[0]);
+    $v = preg_replace('/^[\'"]|[\'"]$/', '', $v);
+    return strtolower(preg_replace('/\s+/u', ' ', trim($v)));
+}
+
+/** Navnet i utvalget, skrevet som i utvalget, ellers ''. */
+function amendo_nettside_font_i_utvalg($v) {
+    $n = amendo_nettside_fontnokkel($v);
+    if ($n === '') return '';
+    foreach (AMENDO_NETTSIDE_FONTER as $f) if (strtolower($f) === $n) return $f;
+    return '';
+}
+
+/**
+ * Familien fra nedtrekkslisten: et navn i utvalget, '' (temaets), eller den
+ * som allerede er lagret (så en eldre verdi utenfor utvalget ikke forsvinner
+ * bare fordi noen lagrer en annen fane). Alt annet = ''.
+ */
+function amendo_nettside_font_valg($v, $lagret) {
+    $v = is_scalar($v) ? trim((string) $v) : '';
+    if ($v === '') return '';
+    $i = amendo_nettside_font_i_utvalg($v);
+    if ($i !== '') return $i;
+    return ($v === (string) $lagret) ? (string) $lagret : '';
+}
+
+/** null eller heltall 0–40. */
+function amendo_nettside_radius($v) {
+    if (is_int($v)) $t = (string) $v;
+    else $t = trim(is_scalar($v) ? (string) $v : '');
+    if (!preg_match('/^\d{1,3}$/', $t)) return null;
+    $n = (int) $t;
+    return $n <= AMENDO_NETTSIDE_RADIUS_MAKS ? $n : null;
+}
+
 // ── Lesing ──────────────────────────────────────────────────────────────────
 
 function amendo_nettside_json($option) {
@@ -147,6 +211,27 @@ function amendo_nettside_font() {
     return amendo_nettside_font_rens(amendo_nettside_json('amendo_design_font_overskrift'));
 }
 
+/** { familie } — samme rensing som overskriftsfonten. */
+function amendo_nettside_font_brodtekst() {
+    return ['familie' => amendo_nettside_font_rens(['familie' => (string) get_option('amendo_design_font_brodtekst', '')])['familie']];
+}
+
+/** Primær-/sekundærfarge: '' når aldri lagret (1.4.57). */
+function amendo_nettside_hovedfarge($hvilken) {
+    $v = get_option('amendo_design_' . $hvilken, '');
+    // En lagret verdi som ikke er en farge (sanitize_text_field før 1.4.57)
+    // sendes som før — den er butikkens egen, og fronten har sin sjekk.
+    return is_string($v) ? $v : '';
+}
+
+function amendo_nettside_forsideflate() {
+    return amendo_nettside_farge(get_option('amendo_design_forsideflate', ''));
+}
+
+function amendo_nettside_hjorneradius() {
+    return amendo_nettside_radius(get_option('amendo_design_hjorneradius', ''));
+}
+
 /** drift.* som true/false; ikke lagret = standarden. */
 function amendo_nettside_drift() {
     $lagret = amendo_nettside_json('amendo_drift');
@@ -163,6 +248,9 @@ function amendo_nettside_settings(array $svar) {
     $svar['butikk']['bransje'] = amendo_nettside_bransje();
     $svar['design']['farger'] = amendo_nettside_farger();
     $svar['design']['font_overskrift'] = amendo_nettside_font();
+    $svar['design']['font_brodtekst'] = amendo_nettside_font_brodtekst();
+    $svar['design']['forsideflate'] = amendo_nettside_forsideflate();
+    $svar['design']['hjorneradius'] = amendo_nettside_hjorneradius();
     $svar['drift'] = amendo_nettside_drift();
     return $svar;
 }
@@ -193,9 +281,27 @@ function amendo_nettside_lagre(array $post) {
         update_option('amendo_design_farger', array_filter($farger) ? wp_json_encode($farger) : '');
     }
 
+    // 1.4.57: familien fra nedtrekkslisten (utvalget, '' eller den lagrede).
+    // url bare når den er SENDT (admin sender den ikke lenger) — ellers ''.
     if (is_array($post['design_font'] ?? null)) {
-        $font = amendo_nettside_font_rens($post['design_font']);
+        $lagret = amendo_nettside_font();
+        $font = [
+            'familie' => amendo_nettside_font_rens(['familie' => amendo_nettside_font_valg($post['design_font']['familie'] ?? '', $lagret['familie'])])['familie'],
+            'url'     => array_key_exists('url', $post['design_font']) ? amendo_nettside_font_rens(['url' => $post['design_font']['url']])['url'] : '',
+        ];
         update_option('amendo_design_font_overskrift', ($font['familie'] !== '' || $font['url'] !== '') ? wp_json_encode($font) : '');
+    }
+    if (array_key_exists('design_font_brodtekst', $post)) {
+        $lagret = amendo_nettside_font_brodtekst()['familie'];
+        $v = amendo_nettside_font_valg($post['design_font_brodtekst'], $lagret);
+        update_option('amendo_design_font_brodtekst', amendo_nettside_font_rens(['familie' => $v])['familie']);
+    }
+    if (array_key_exists('design_forsideflate', $post)) {
+        update_option('amendo_design_forsideflate', amendo_nettside_farge($post['design_forsideflate']));
+    }
+    if (array_key_exists('design_hjorneradius', $post)) {
+        $r = amendo_nettside_radius($post['design_hjorneradius']);
+        update_option('amendo_design_hjorneradius', $r === null ? '' : (string) $r);
     }
 
     // Bare når bryterne er sendt (kortet har et skjult felt per bryter), så
@@ -251,7 +357,7 @@ function amendo_nettside_kort() {
                     <?php if ($mork !== ''): ?><img src="<?php echo esc_url($mork); ?>" alt="" class="amendo-bygg-logo"><?php else: ?><em>ikke satt</em><?php endif; ?>
                     <span class="field-help">— i Butikkinformasjon over</span></li>
                 <li><strong>Logo:</strong> <span class="field-help">— i Butikkinformasjon over</span></li>
-                <li><strong>Tema, farger og overskriftsfont:</strong> <a href="<?php echo esc_url(admin_url('admin.php?page=amendo-settings&tab=design')); ?>">Design</a></li>
+                <li><strong>Tema, farger, fonter, forsideflate og hjørneradius:</strong> <a href="<?php echo esc_url(admin_url('admin.php?page=amendo-settings&tab=design')); ?>">Design</a></li>
                 <li><strong>Telefon og e-post:</strong> <a href="<?php echo esc_url(admin_url('admin.php?page=amendo-settings&tab=kontakt')); ?>">Kontakt</a></li>
                 <li><strong>Leveringspris og felt fra den gamle kassen:</strong> <a href="<?php echo esc_url(admin_url('admin.php?page=amendo-settings&tab=levering')); ?>">Levering &amp; Henting</a></li>
                 <li><strong>Leveringsprodukt:</strong> <?php echo $produkt ? esc_html('#' . $produkt) : '<em>ikke satt</em>'; ?> <span class="field-help">— <a href="<?php echo esc_url(admin_url('admin.php?page=amendo-settings&tab=levering')); ?>">Levering &amp; Henting</a></span></li>
@@ -308,16 +414,61 @@ function amendo_nettside_design_kort() {
         </div>
     </div>
     <div class="amendo-card" id="nettside-font">
-        <h2>Overskriftsfont <?php echo amendo_nettside_bygg_merke(); ?></h2>
-        <div class="amendo-field">
-            <label for="design_font_familie">Familie</label>
-            <input type="text" id="design_font_familie" name="design_font[familie]" value="<?php echo esc_attr($font['familie']); ?>" placeholder="'Playfair Display', serif" maxlength="100">
+        <h2>Fonter <?php echo amendo_nettside_bygg_merke(); ?></h2>
+        <p class="amendo-desc">Velg fra nettsidens fontutvalg. Fontene ligger på nettsiden selv, så ingen adresse trengs.</p>
+        <div class="amendo-grid-2">
+            <div class="amendo-field">
+                <label for="design_font_familie">Overskrifter</label>
+                <?php amendo_nettside_font_velger('design_font_familie', 'design_font[familie]', $font['familie']); ?>
+            </div>
+            <div class="amendo-field">
+                <label for="design_font_brodtekst">Brødtekst</label>
+                <?php amendo_nettside_font_velger('design_font_brodtekst', 'design_font_brodtekst', amendo_nettside_font_brodtekst()['familie']); ?>
+            </div>
         </div>
-        <div class="amendo-field">
-            <label for="design_font_url">Adresse til fonten (CSS)</label>
-            <input type="url" id="design_font_url" name="design_font[url]" value="<?php echo esc_attr($font['url']); ?>" placeholder="https://fonts.googleapis.com/css2?family=…">
-            <p class="field-help">Bare https. Tomt = temaets font.</p>
+    </div>
+    <div class="amendo-card" id="nettside-form">
+        <h2>Forsiden og hjørner <?php echo amendo_nettside_bygg_merke(); ?></h2>
+        <div class="amendo-grid-2">
+            <?php amendo_nettside_fargefelt('design_forsideflate', 'design_forsideflate', 'Farge på forsideflaten', amendo_nettside_forsideflate(), 'Flaten øverst på forsiden når den ikke har bilde. Tomt = temaets.'); ?>
+            <div class="amendo-field">
+                <label for="design_hjorneradius">Hjørneradius</label>
+                <?php $r = amendo_nettside_hjorneradius(); ?>
+                <input type="number" id="design_hjorneradius" name="design_hjorneradius" value="<?php echo esc_attr($r === null ? '' : (string) $r); ?>" min="0" max="<?php echo (int) AMENDO_NETTSIDE_RADIUS_MAKS; ?>" step="1" placeholder="Temaets" style="width:110px"> px
+                <p class="field-help">Hvor runde hjørnene på kort og knapper er. 0 = skarpe hjørner. Tomt = temaets.</p>
+            </div>
         </div>
+    </div>
+    <?php
+}
+
+/** Nedtrekkslisten med malens fontutvalg (+ en lagret verdi utenfor utvalget). */
+function amendo_nettside_font_velger($id, $navn, $lagret) {
+    $valgt = amendo_nettside_font_i_utvalg($lagret);
+    $utenfor = ($lagret !== '' && $valgt === '') ? $lagret : '';
+    ?>
+    <select id="<?php echo esc_attr($id); ?>" name="<?php echo esc_attr($navn); ?>">
+        <option value="" <?php selected($lagret, ''); ?>>Temaets font</option>
+        <?php foreach (AMENDO_NETTSIDE_FONTER as $f): ?>
+        <option value="<?php echo esc_attr($f); ?>" <?php selected($valgt, $f); ?>><?php echo esc_html($f); ?></option>
+        <?php endforeach; ?>
+        <?php if ($utenfor !== ''): ?>
+        <option value="<?php echo esc_attr($utenfor); ?>" selected><?php echo esc_html($utenfor . ' (lagret, ikke i utvalget)'); ?></option>
+        <?php endif; ?>
+    </select>
+    <?php
+}
+
+/** Fargefelt med prøve og fargevelger. Tomt = ikke satt. */
+function amendo_nettside_fargefelt($id, $navn, $etikett, $verdi, $hjelp) {
+    $gyldig = amendo_nettside_farge($verdi);
+    ?>
+    <div class="amendo-field amendo-temafarge amendo-hovedfarge">
+        <label for="<?php echo esc_attr($id); ?>"><?php echo esc_html($etikett); ?></label>
+        <span class="amendo-fargeprove" style="background:<?php echo esc_attr($gyldig !== '' ? $gyldig : 'transparent'); ?>"></span>
+        <input type="text" id="<?php echo esc_attr($id); ?>" name="<?php echo esc_attr($navn); ?>" value="<?php echo esc_attr($verdi); ?>" placeholder="Ikke satt" maxlength="7" pattern="#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})">
+        <input type="color" class="amendo-fargevelger" value="<?php echo esc_attr(strlen($gyldig) === 7 ? $gyldig : '#000000'); ?>" aria-label="<?php echo esc_attr('Velg ' . strtolower($etikett)); ?>" tabindex="-1">
+        <p class="field-help"><?php echo esc_html($hjelp); ?></p>
     </div>
     <?php
 }

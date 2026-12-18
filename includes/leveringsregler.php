@@ -44,6 +44,43 @@ function amendo_bestillingsvindu($avd) {
     return is_numeric($d) && (int) $d >= 1 ? min(365, (int) $d) : AMENDO_BESTILLINGSVINDU_STANDARD;
 }
 
+/** «09:30» (eller «09:30:00» fra en nettleser med sekunder), ellers false. */
+function amendo_klokkeslett_gyldig($v) {
+    return is_string($v) && (bool) preg_match('/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/', trim($v));
+}
+
+/**
+ * 1.4.57 (Bendik, 18.12.2026): en avdeling som er merket ÅPEN en dag, må ha
+ * både fra og til. Før ble en åpen dag uten klokkeslett lagret med tomme
+ * felter, og nettsiden viste «Åpen» uten tid. Lagringen avvises da HELT,
+ * før noe lagres (som konfliktene i includes/lagring.php), og admin.js
+ * stopper skjemaet i nettleseren først.
+ *
+ * Bare når avdelingene faktisk lagres (amendo_lagring_skal_lagre): en lagret
+ * avdeling fra før 1.4.57 stopper ikke lagringen av en annen fane.
+ *
+ * @return string[] «Avdeling:dag», maks 10, tom = i orden.
+ */
+function amendo_avdelinger_uten_tid(array $post) {
+    if (!isset($post['avdelinger']) || !is_array($post['avdelinger'])) return [];
+    if (!amendo_lagring_skal_lagre($post, 'avdelinger')) return [];
+    $ut = [];
+    $nr = 0;
+    foreach ($post['avdelinger'] as $avd) {
+        $nr++;
+        if (!is_array($avd)) continue;
+        $navn = trim(str_replace([',', ':'], ' ', sanitize_text_field((string) ($avd['navn'] ?? ''))));
+        if ($navn === '') $navn = 'Avdeling ' . $nr;
+        foreach (['mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag', 'søndag'] as $dag) {
+            $t = $avd['åpningstider'][$dag] ?? null;
+            if (!is_array($t) || !isset($t['åpen'])) continue;
+            if (amendo_klokkeslett_gyldig($t['fra'] ?? null) && amendo_klokkeslett_gyldig($t['til'] ?? null)) continue;
+            if (count($ut) < 10) $ut[] = $navn . ':' . $dag;
+        }
+    }
+    return $ut;
+}
+
 // ── Antallsregler ───────────────────────────────────────────────────────────
 
 /** De lagrede reglene, rensede. */

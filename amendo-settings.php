@@ -2,14 +2,14 @@
 /**
  * Plugin Name: Amendo Innstillinger
  * Description: Innstillinger for butikk, design, kontakt, avdelinger og meny
- * Version: 1.4.56
+ * Version: 1.4.57
  * Update URI: false
  * Author: Amendo
  */
 
 if (!defined('ABSPATH')) exit;
 
-define('AMENDO_SETTINGS_VERSION', '1.4.56');
+define('AMENDO_SETTINGS_VERSION', '1.4.57');
 define('AMENDO_SETTINGS_PATH', plugin_dir_path(__FILE__));
 define('AMENDO_SETTINGS_URL', plugin_dir_url(__FILE__));
 
@@ -137,7 +137,21 @@ add_action('admin_post_amendo_save_settings', function() {
         exit;
     }
 
-    $fields = ['butikk_navn', 'butikk_slagord', 'butikk_logo', 'butikk_orgnr', 'design_primærfarge', 'design_sekundærfarge', 'kontakt_telefon', 'kontakt_epost', 'sosiale_instagram', 'sosiale_facebook', 'sosiale_tiktok'];
+    // ⚠ 1.4.57: en åpen dag uten klokkeslett avviser HELE lagringen, før noe
+    // lagres — se amendo_avdelinger_uten_tid().
+    $uten_tid = amendo_avdelinger_uten_tid($_POST);
+    if ($uten_tid) {
+        wp_redirect(admin_url('admin.php?page=amendo-settings&uten_tid=' . rawurlencode(implode(',', $uten_tid)) . amendo_admin_fane_param($_POST)));
+        exit;
+    }
+
+    // 1.4.57: primær-/sekundærfarge kan være tomme (= ikke satt) og er bare
+    // farger. Bare når feltet er sendt, som før.
+    foreach (['design_primærfarge', 'design_sekundærfarge'] as $field) {
+        if (array_key_exists($field, $_POST)) update_option('amendo_' . $field, amendo_nettside_farge($_POST[$field]));
+    }
+
+    $fields = ['butikk_navn', 'butikk_slagord', 'butikk_logo', 'butikk_orgnr', 'kontakt_telefon', 'kontakt_epost', 'sosiale_instagram', 'sosiale_facebook', 'sosiale_tiktok'];
     foreach ($fields as $field) {
         if (isset($_POST[$field])) {
             update_option('amendo_' . $field, sanitize_text_field($_POST[$field]));
@@ -472,8 +486,10 @@ function amendo_get_settings() {
             'organisasjonsnummer' => get_option('amendo_butikk_orgnr', ''),
         ],
         'design' => [
-            'primærfarge'   => get_option('amendo_design_primærfarge', '#b45309'),
-            'sekundærfarge' => get_option('amendo_design_sekundærfarge', '#1c1917'),
+            // 1.4.57: '' når de aldri er lagret (før #b45309/#1c1917, som
+            // ikke kunne skilles fra et valg) — includes/nettside-felter.php.
+            'primærfarge'   => amendo_nettside_hovedfarge('primærfarge'),
+            'sekundærfarge' => amendo_nettside_hovedfarge('sekundærfarge'),
         ],
         'kontakt' => [
             'telefon' => get_option('amendo_kontakt_telefon', ''),
@@ -548,8 +564,8 @@ function amendo_settings_page() {
     $butikk_logo    = get_option('amendo_butikk_logo', '');
     $butikk_orgnr   = get_option('amendo_butikk_orgnr', '');
     $frontend_url   = get_option('amendo_frontend_url', '');
-    $primærfarge    = get_option('amendo_design_primærfarge', '#b45309');
-    $sekundærfarge  = get_option('amendo_design_sekundærfarge', '#1c1917');
+    $primærfarge    = amendo_nettside_hovedfarge('primærfarge');
+    $sekundærfarge  = amendo_nettside_hovedfarge('sekundærfarge');
     $telefon        = get_option('amendo_kontakt_telefon', '');
     $epost          = get_option('amendo_kontakt_epost', '');
     $instagram      = get_option('amendo_sosiale_instagram', '');
@@ -567,6 +583,9 @@ function amendo_settings_page() {
     <div class="<?php echo esc_attr(implode(' ', array_filter((array) apply_filters('amendo_admin_wrap_klasser', ['amendo-wrap']), 'is_string'))); ?>">
         <div class="amendo-header">
             <div class="amendo-logo">⚙️ Amendo Innstillinger</div>
+            <?php if (!empty($_GET['uten_tid'])): // 1.4.57 ?>
+            <div class="amendo-notice amendo-notice-avvist">⚠ Ikke lagret: en avdeling er merket åpen uten klokkeslett (<?php echo esc_html(implode(', ', array_map(function($x) { return str_replace(':', ' – ', $x); }, explode(',', sanitize_text_field(wp_unslash((string) $_GET['uten_tid'])))))); ?>). Fyll inn fra og til, eller fjern «Åpen», og lagre på nytt.</div>
+            <?php endif; ?>
             <?php if (!empty($_GET['avvist'])):
                 $deler = array_map('amendo_lagring_navn', array_filter(explode(',', sanitize_text_field(wp_unslash((string) $_GET['avvist'])))));
             ?><div class="amendo-notice amendo-notice-avvist">⚠ Ikke lagret: <?php echo esc_html(implode(', ', $deler)); ?> ble endret et annet sted etter at du åpnet siden. Last siden på nytt og gjør endringen igjen — ellers ville den andre endringen blitt overskrevet.</div><?php endif; ?>
@@ -603,7 +622,7 @@ function amendo_settings_page() {
                     </div>
                     <div class="amendo-field">
                         <label>Slagord</label>
-                        <input type="text" name="butikk_slagord" value="<?php echo esc_attr($butikk_slagord); ?>" placeholder="Nybakt hver morgen">
+                        <input type="text" name="butikk_slagord" value="<?php echo esc_attr($butikk_slagord); ?>" placeholder="Kort setning om butikken">
                     </div>
                     <div class="amendo-field">
                         <label for="butikk_orgnr">Org.nr.</label>
@@ -654,23 +673,12 @@ function amendo_settings_page() {
 
             <!-- DESIGN -->
             <div class="amendo-panel" id="tab-design">
-                <div class="amendo-card">
-                    <h2>Farger</h2>
-                    <div class="amendo-field amendo-color-field">
-                        <label>Primærfarge</label>
-                        <div class="color-input-wrap">
-                            <input type="color" name="design_primærfarge" value="<?php echo esc_attr($primærfarge); ?>">
-                            <span class="color-value"><?php echo esc_html($primærfarge); ?></span>
-                        </div>
-                        <p class="field-help">Brukes til knapper, lenker og fremhevede elementer</p>
-                    </div>
-                    <div class="amendo-field amendo-color-field">
-                        <label>Sekundærfarge</label>
-                        <div class="color-input-wrap">
-                            <input type="color" name="design_sekundærfarge" value="<?php echo esc_attr($sekundærfarge); ?>">
-                            <span class="color-value"><?php echo esc_html($sekundærfarge); ?></span>
-                        </div>
-                        <p class="field-help">Brukes til bakgrunner og sekundære elementer</p>
+                <div class="amendo-card" id="design-hovedfarger">
+                    <h2>Farger <?php echo amendo_nettside_bygg_merke(); ?></h2>
+                    <p class="amendo-desc">Tomt felt = nettsidens egne farger. Format: #rrggbb, eller velg med fargevelgeren.</p>
+                    <div class="amendo-grid-2">
+                        <?php amendo_nettside_fargefelt('design_primaerfarge', 'design_primærfarge', 'Primærfarge', $primærfarge, 'Brukes til knapper, lenker og fremhevede elementer.'); ?>
+                        <?php amendo_nettside_fargefelt('design_sekundaerfarge', 'design_sekundærfarge', 'Sekundærfarge', $sekundærfarge, 'Brukes til tekst og mørke flater.'); ?>
                     </div>
                 </div>
                 <?php amendo_mal_tema_felt(); ?>

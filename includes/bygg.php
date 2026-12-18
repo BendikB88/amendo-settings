@@ -18,7 +18,9 @@
  * butikk.logo_mork, design.tema, design.farger, design.font_overskrift,
  * kontakt.telefon, kontakt.epost, levering.produkt_id, levering.pris,
  * helsebygget.navn og henting.gamle_felter — andre felt starter aldri et
- * bygg): når en av dem får en NY
+ * bygg; 1.4.57, Bendik 18.12.2026: ALLE designfeltene, altså også
+ * design.primærfarge, design.sekundærfarge, design.font_brodtekst,
+ * design.forsideflate og design.hjorneradius): når en av dem får en NY
  * verdi — uansett hvor den lagres (hovedskjemaet, en modul, WP-CLI) —
  * planlegges jobben `amendo_bygg_start` 2 minutter fram. Flere endringer i
  * løpet av de 2 minuttene blir ett bygg. Uten deploy hook skjer ingenting.
@@ -55,7 +57,8 @@ const AMENDO_BYGG_PLATFORM_VERT = 'platform.amendo.no';
 function amendo_bygg_felter() {
     $json = function($v) { $d = json_decode((string) $v, true); return is_array($d) ? $d : []; };
     $tekst = function($v) { return trim((string) $v); };
-    // Nøyaktig feltene Bendik listet (08.12.2026). Andre felt starter aldri et bygg.
+    // Nøyaktig feltene Bendik listet (08.12.2026), og fra 1.4.57 alle
+    // designfeltene. Andre felt starter aldri et bygg.
     return [
         'amendo_butikk_navn'            => ['butikk.navn', function($v) { return $v === false ? (string) get_bloginfo('name') : (string) $v; }],
         'amendo_butikk_domener'         => ['butikk.domener', function($v) use ($json) { return amendo_nettside_domener_rens($json($v)); }],
@@ -65,6 +68,12 @@ function amendo_bygg_felter() {
         'amendo_design_tema'            => ['design.tema', $tekst],
         'amendo_design_farger'          => ['design.farger', function($v) use ($json) { return amendo_nettside_farger_rens($json($v)); }],
         'amendo_design_font_overskrift' => ['design.font_overskrift', function($v) use ($json) { return amendo_nettside_font_rens($json($v)); }],
+        // 1.4.57: resten av designfeltene (Bendik, 18.12.2026).
+        'amendo_design_primærfarge'     => ['design.primærfarge', function($v) { return is_string($v) ? $v : ''; }],
+        'amendo_design_sekundærfarge'   => ['design.sekundærfarge', function($v) { return is_string($v) ? $v : ''; }],
+        'amendo_design_font_brodtekst'  => ['design.font_brodtekst', function($v) { return amendo_nettside_font_rens(['familie' => (string) $v])['familie']; }],
+        'amendo_design_forsideflate'    => ['design.forsideflate', function($v) { return amendo_nettside_farge($v); }],
+        'amendo_design_hjorneradius'    => ['design.hjorneradius', function($v) { return amendo_nettside_radius($v === false ? '' : $v); }],
         'amendo_kontakt_telefon'        => ['kontakt.telefon', $tekst],
         'amendo_kontakt_epost'          => ['kontakt.epost', $tekst],
         'amendo_levering_produkt_id'    => ['levering.produkt_id', function($v) { return amendo_mal_tall($v === false ? '' : $v, 1, PHP_INT_MAX); }],

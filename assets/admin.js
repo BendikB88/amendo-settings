@@ -98,6 +98,20 @@ jQuery(function($) {
         $(this).siblings('.color-value').text($(this).val());
     });
 
+    // ── Fargefelt med prøve (1.4.57) ──
+    // Tekstfeltet er verdien (tomt = ikke satt); fargevelgeren uten navn
+    // skriver inn i det. Prøven følger tekstfeltet.
+    var gyldigFarge = function(v) { return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(String(v || '').trim()); };
+    $(document).on('input change', '.amendo-temafarge input[type="text"]', function() {
+        var v = String($(this).val() || '').trim();
+        var felt = $(this).closest('.amendo-temafarge');
+        felt.find('.amendo-fargeprove').css('background', gyldigFarge(v) ? v : 'transparent');
+        if (gyldigFarge(v) && v.length === 7) felt.find('.amendo-fargevelger').val(v.toLowerCase());
+    });
+    $(document).on('input change', '.amendo-fargevelger', function() {
+        $(this).closest('.amendo-temafarge').find('input[type="text"]').val($(this).val()).trigger('input');
+    });
+
     // ── Logo opplasting ──
     var logoUploader;
     $('#upload-logo').on('click', function(e) {
@@ -188,6 +202,48 @@ jQuery(function($) {
             ($('#avdeling-inngang-mal').html() || '').split('__i__').join(String(i)) +
             '</div>' + '</div></div>';
     }
+
+    // ── Åpen dag uten klokkeslett (1.4.57) ──
+    // En dag merket «Åpen» må ha fra og til. Skjemaet sendes ikke uten; PHP
+    // avviser det også (amendo_avdelinger_uten_tid()).
+    var tidGyldig = function(v) { return /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(String(v || '').trim()); };
+    function apneUtenTid() {
+        var feil = [];
+        $('#avdelinger-liste .avdeling-kort').each(function(i) {
+            var kort = $(this);
+            var navn = String(kort.find('.avdeling-navn-input').val() || '').trim() || ('Avdeling ' + (i + 1));
+            kort.find('.åpningstider-rad').each(function() {
+                var rad = $(this);
+                var aapen = rad.find('input[type="checkbox"]').prop('checked');
+                var tider = rad.find('input[type="time"]');
+                var mangler = aapen && tider.filter(function() { return !tidGyldig(this.value); }).length > 0;
+                rad.toggleClass('amendo-mangler-tid', !!mangler);
+                tider.attr('aria-invalid', mangler ? 'true' : null);
+                if (mangler) feil.push({ navn: navn, dag: rad.find('.dag-navn').text().trim().toLowerCase(), felt: tider.filter(function() { return !tidGyldig(this.value); }).get(0) });
+            });
+        });
+        return feil;
+    }
+    $(document).on('input change', '#avdelinger-liste .åpningstider-rad input', function() {
+        if ($('#avdelinger-liste .amendo-mangler-tid').length || $('#amendo-uten-tid').length) {
+            var feil = apneUtenTid();
+            if (!feil.length) $('#amendo-uten-tid').remove();
+        }
+    });
+    $(document).on('submit', 'form', function(e) {
+        if (!$(this).find('#avdelinger-liste').length) return;
+        var feil = apneUtenTid();
+        $('#amendo-uten-tid').remove();
+        if (!feil.length) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        var tekst = $.map(feil.slice(0, 10), function(f) { return f.navn + ' – ' + f.dag; }).join(', ');
+        $('<div id="amendo-uten-tid" class="amendo-notice amendo-notice-avvist" role="alert">')
+            .text('⚠ Ikke lagret: en avdeling er merket åpen uten klokkeslett (' + tekst + '). Fyll inn fra og til, eller fjern «Åpen».')
+            .prependTo('#tab-avdelinger');
+        $('.amendo-tab[data-tab="avdelinger"]').trigger('click');
+        if (feil[0].felt) feil[0].felt.focus();
+    });
 
     function oppdaterAvdelingIndekser() {
         $('#avdelinger-liste .avdeling-kort').each(function(i) {

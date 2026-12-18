@@ -50,7 +50,7 @@ s = await rest('settings');
 sjekk('domener: små bokstaver, uten https og sti, ugyldige og doble ute', JSON.stringify(s.butikk.domener) === '["butikk.no","www.butikk.no"]', s.butikk.domener);
 sjekk('bransje = bakeri', s.butikk.bransje === 'bakeri');
 sjekk('farger: gyldige med små bokstaver, ugyldige tomme, ukjent nøkkel ute', s.design.farger.bg === '#faf6f0' && s.design.farger.text === '#abc' && s.design.farger.accent === '' && s.design.farger.border === '' && s.design.farger.gold === '' && !('ukjent' in s.design.farger) && Object.keys(s.design.farger).length === 11, s.design.farger);
-sjekk('font: familie og url', s.design.font_overskrift.familie === "'Playfair Display', serif" && s.design.font_overskrift.url === FELT.design_font.url, s.design.font_overskrift);
+sjekk('font: familie (1.4.57: navnet fra utvalget, «Playfair Display, serif» → «Playfair Display») og url når den er sendt', s.design.font_overskrift.familie === 'Playfair Display' && s.design.font_overskrift.url === FELT.design_font.url, s.design.font_overskrift);
 sjekk('drift: som valgt', JSON.stringify(s.drift) === '{"rydd_aktiv":true,"belopssikring":false,"epost_innlogging":true}', s.drift);
 
 await lagre({ butikk_navn: s.butikk.navn });
@@ -65,14 +65,14 @@ s2 = await rest('settings');
 sjekk('markør uten noen av feltene: alt urørt', JSON.stringify([s2.butikk.domener, s2.butikk.bransje, s2.design.farger, s2.design.font_overskrift, s2.drift]) === JSON.stringify([for1454.butikk.domener, for1454.butikk.bransje, for1454.design.farger, for1454.design.font_overskrift, for1454.drift]), [s2.butikk.domener, s2.butikk.bransje, s2.design]);
 
 for (const [navn, font] of [
-  ['javascript:', { familie: 'X', url: 'javascript:alert(1)' }],
-  ['http (ikke https)', { familie: 'X', url: 'http://fonts.example.com/a.css' }],
-  ["url som avslutter @import ( ') )", { familie: 'X', url: "https://x.no/a');}body{" }],
+  ['javascript:', { familie: 'Lora', url: 'javascript:alert(1)' }],
+  ['http (ikke https)', { familie: 'Lora', url: 'http://fonts.example.com/a.css' }],
+  ["url som avslutter @import ( ') )", { familie: 'Lora', url: "https://x.no/a');}body{" }],
   ['familie med ; og {', { familie: 'X;}body{color:red', url: 'https://x.no/a.css' }],
 ]) {
   await lagre({ nettside_finnes: '1', design_font: font });
   const f = (await rest('settings')).design.font_overskrift;
-  sjekk(`font: ${navn} lagres ikke`, navn.startsWith('familie') ? f.familie === '' && f.url === 'https://x.no/a.css' : f.url === '' && f.familie === 'X', f);
+  sjekk(`font: ${navn} lagres ikke`, navn.startsWith('familie') ? f.familie === '' && f.url === 'https://x.no/a.css' : f.url === '' && f.familie === 'Lora', f);
 }
 await lagre({ nettside_finnes: '1', butikk_domener: VERT, butikk_bransje: 'noe-annet', design_farger: {}, design_font: {}, drift: { rydd_aktiv: '0', belopssikring: '1', epost_innlogging: '1' } });
 s = await rest('settings');
