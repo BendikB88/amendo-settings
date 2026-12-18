@@ -259,6 +259,16 @@ function amendo_nettside_settings(array $svar) {
 
 /** Fra $_POST (allerede wp_unslash-et). Bare med markøren `nettside_finnes`. */
 function amendo_nettside_lagre(array $post) {
+    // 1.4.57: forsideflate og hjørneradius lagres når feltet er sendt, som
+    // primær-/sekundærfargen i samme fane — de trenger ikke markøren.
+    if (array_key_exists('design_forsideflate', $post)) {
+        update_option('amendo_design_forsideflate', amendo_nettside_farge($post['design_forsideflate']));
+    }
+    if (array_key_exists('design_hjorneradius', $post)) {
+        $r = amendo_nettside_radius($post['design_hjorneradius']);
+        update_option('amendo_design_hjorneradius', $r === null ? '' : (string) $r);
+    }
+
     if (!isset($post['nettside_finnes'])) return;
     // Hvert felt lagres bare når det er sendt: et skjema (eller en annen
     // lagringsvei) uten feltet skal aldri tømme det — og aldri starte et bygg.
@@ -295,13 +305,6 @@ function amendo_nettside_lagre(array $post) {
         $lagret = amendo_nettside_font_brodtekst()['familie'];
         $v = amendo_nettside_font_valg($post['design_font_brodtekst'], $lagret);
         update_option('amendo_design_font_brodtekst', amendo_nettside_font_rens(['familie' => $v])['familie']);
-    }
-    if (array_key_exists('design_forsideflate', $post)) {
-        update_option('amendo_design_forsideflate', amendo_nettside_farge($post['design_forsideflate']));
-    }
-    if (array_key_exists('design_hjorneradius', $post)) {
-        $r = amendo_nettside_radius($post['design_hjorneradius']);
-        update_option('amendo_design_hjorneradius', $r === null ? '' : (string) $r);
     }
 
     // Bare når bryterne er sendt (kortet har et skjult felt per bryter), så
