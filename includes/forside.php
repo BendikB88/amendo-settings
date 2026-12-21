@@ -864,7 +864,7 @@ function amendo_forside_fane() {
             </div>
         </div>
 
-        <div class="amendo-card">
+        <div class="amendo-card" id="forside-nyhetsbrev">
             <h2>Nyhetsbrev</h2>
             <p class="amendo-desc">Over påmeldingsskjemaet i footeren og i popupen. Tomt = frontendens egen tekst.</p>
             <?php amendo_forside_felt('nyhetsbrev_tittel', 'Tittel', $u['nyhetsbrev_tittel'], 'Meld deg på nyhetsbrevet'); ?>

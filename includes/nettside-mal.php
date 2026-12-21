@@ -65,10 +65,24 @@ const AMENDO_NETTSIDE_SIDER = [
  * Moduler skjules aldri (styrer pluginen, ikke bare nettsiden). Kategoriraden
  * står: den leses av mega-menyen, som er av eller på per butikk.
  *
- * bakeri: ingen liste ennå.
+ * bakeri: fra bakeri-malens økt (amendo-mal-bakeri main 69234c7, alle 270
+ * feltene i admin sjekket mot malen, 21.12.2026): ikke nyhetsbrevet på
+ * forsiden, Facebook-pikselen, Min side eller «Skjul betalt frakt» (bakeri
+ * bruker /frakt bare til rabattkoder). ⚠ levering_leveringstider skjules
+ * IKKE: feltet er bestilt for bakeri-malen, og den leser det i neste steg.
  */
 const AMENDO_NETTSIDE_MAL_STOTTE = [
-    'bakeri' => ['skjul_faner' => [], 'skjul_felt' => [], 'sider' => []],
+    'bakeri' => [
+        'skjul_faner' => [],
+        'skjul_felt'  => ['#forside-nyhetsbrev', 'sporing_facebook', '#mal-min-side', '#frakt-i-kassen'],
+        'sider' => [
+            'avdelinger'     => '/kontakt',
+            'levering'       => '/kasse',
+            'b2b'            => '/bedrift',
+            'bedriftspakker' => '/bedriftsavtale',
+            'helsebygget'    => '/helsebygget',
+        ],
+    ],
     'retail' => [
         'skjul_faner' => ['sesong'],
         'skjul_felt'  => [

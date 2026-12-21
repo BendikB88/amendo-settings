@@ -975,7 +975,7 @@ function amendo_settings_page() {
                     <?php amendo_leveringstider_felt(); // 1.4.57 ?>
                 </div>
 
-                <div class="amendo-card">
+                <div class="amendo-card" id="frakt-i-kassen">
                     <h2>Frakt i kassen</h2>
                     <p class="amendo-desc">Fraktalternativene i kassen beregnes av WooCommerce ut fra fraktsonene, med MVA og gratis-frakt-grenser.</p>
                     <div class="amendo-field">

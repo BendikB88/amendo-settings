@@ -116,7 +116,16 @@ for (const mal of ['bakeri', 'retail']) {
     sjekk(`${mal}: ${fane} har lenken`, !!d.querySelector('#tab-' + fane + ' > .amendo-se-nettside'));
   }
   sjekk(`${mal}: Avdelinger har lenke bare når malens liste har en side for den`, !!d.querySelector('#tab-avdelinger > .amendo-se-nettside') === ('avdelinger' in o.sider), o.sider.avdelinger);
-  sjekk(`${mal}: Moduler og Levering har ingen lenke`, !d.querySelector('#tab-moduler > .amendo-se-nettside') && !d.querySelector('#tab-levering > .amendo-se-nettside'));
+  sjekk(`${mal}: Moduler har ingen lenke, Levering bare når malens liste har en side`, !d.querySelector('#tab-moduler > .amendo-se-nettside') && !!d.querySelector('#tab-levering > .amendo-se-nettside') === ('levering' in o.sider));
+  if (mal === 'bakeri') {
+    // Lista fra bakeri-økta (amendo-mal-bakeri 69234c7, 21.12.2026).
+    const synlig = el => !!el && !skjult(el);
+    sjekk('bakeri: kortene Nyhetsbrev, Min side og Frakt i kassen skjult', ['forside-nyhetsbrev', 'mal-min-side', 'frakt-i-kassen'].every(id => skjult(d.getElementById(id))));
+    sjekk('bakeri: Facebook-pikselen skjult, GTM og Klaviyo står', skjult(d.querySelector('[name="sporing_facebook"]')) && synlig(d.querySelector('[name="sporing_gtm"]')) && synlig(d.querySelector('[name="sporing_klaviyo"]')));
+    sjekk('bakeri: leveringstidene, henting, levering, sesong, bestselgere, katalog, drift og tema står', synlig(d.getElementById('levering-leveringstider')) && ['levering-henting', 'levering-levering', 'kategoriregler', 'bestselgere', 'katalog', 'nettside-drift'].every(id => synlig(d.getElementById(id))) && synlig(d.querySelector('[name="design_tema"]')) && synlig(d.querySelector('.amendo-tab[data-tab="sesong"]')));
+    sjekk('bakeri: henteinnstillingene per avdeling står', synlig(d.querySelector('#avdelinger-liste [name$="[cutoff]"]')));
+    sjekk('bakeri: Levering → /kasse, Avdelinger → /kontakt, B2B → /bedrift', d.querySelector('#tab-levering > .amendo-se-nettside')?.getAttribute('href') === URL_FRONT + '/kasse' && d.querySelector('#tab-avdelinger > .amendo-se-nettside')?.getAttribute('href') === URL_FRONT + '/kontakt' && d.querySelector('#tab-b2b > .amendo-se-nettside')?.getAttribute('href') === URL_FRONT + '/bedrift');
+  }
 
   if (mal === 'retail') {
     // Det retail-malen leser, skal stå (lista fra retail-økta, 21.12.2026).
