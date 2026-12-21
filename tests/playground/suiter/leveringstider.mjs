@@ -38,8 +38,6 @@ sjekk('i fanen Levering, med lagringsdel og markør', /id="tab-levering"[\s\S]*i
 sjekk('«Egne leveringstider» av og editoren skjult', /name="levering_leveringstider_aktiv" value="1" class="amendo-leveringstider-aktiv"\s*>/.test(blokk) && blokk.includes('class="amendo-leveringstider-tider" hidden'));
 const navn = [...blokk.matchAll(/name="(levering_leveringstider\[[^"]+)"/g)].map(m => m[1]);
 sjekk('samme editor: sju dager × åpen/fra/til i rekkefølge', J(navn) === J(DAGER.flatMap(d => ['åpen', 'fra', 'til'].map(f => `levering_leveringstider[${d}][${f}]`))) && (blokk.match(/class="åpningstider-rad"/g) || []).length === 7 && blokk.includes('<span>Dag</span><span>Åpen</span><span>Fra</span><span>Til</span>'), navn);
-const avdNavn = [...html.matchAll(/name="(avdelinger\[0\]\[åpningstider\][^"]+)"/g)].map(m => m[1]);
-sjekk('Avdelinger bruker den samme editoren (navn og verdier)', J(avdNavn) === J(DAGER.flatMap(d => ['åpen', 'fra', 'til'].map(f => `avdelinger[0][åpningstider][${d}][${f}]`))) && /name="avdelinger\[0\]\[åpningstider\]\[mandag\]\[fra\]" value="10:00"/.test(html), avdNavn);
 
 // ── Lagring ─────────────────────────────────────────────────────────────────
 console.log('\nLagring');
@@ -123,6 +121,8 @@ const endre = (el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', {
 const klikk = (el, v) => { el.checked = v; el.dispatchEvent(new w.Event('change', { bubbles: true })); };
 
 sjekk('jsdom: i samme skjema som avdelingene', skjema === d.querySelector('#avdelinger-liste')?.closest('form'));
+const avdNavn = [...d.querySelectorAll('#avdelinger-liste .avdeling-kort')].slice(0, 1).flatMap(k => [...k.querySelectorAll('.åpningstider-grid [name]')].map(e => e.name));
+sjekk('jsdom: Avdelinger bruker den samme editoren (navn i samme rekkefølge, samme rader)', J(avdNavn) === J(DAGER.flatMap(dag => ['åpen', 'fra', 'til'].map(f => `avdelinger[0][åpningstider][${dag}][${f}]`))) && J([...blokkEl.querySelectorAll('.åpningstider-rad')].map(r => r.querySelector('.dag-navn').textContent)) === J([...d.querySelectorAll('#avdelinger-liste .avdeling-kort')[0].querySelectorAll('.åpningstider-rad')].map(r => r.querySelector('.dag-navn').textContent)), avdNavn);
 sjekk('jsdom: av, editoren skjult, skjemaet sendes', !aktiv.checked && tiderEl.hidden && send() === false);
 endre(felt('mandag', 'fra'), '');
 sjekk('jsdom: av + åpen dag uten tid: sendes likevel (lagres ikke)', send() === false && !d.querySelector('#amendo-uten-tid'));
