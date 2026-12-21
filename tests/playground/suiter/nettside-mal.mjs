@@ -79,7 +79,7 @@ sjekk('REST er uendret av valget (/settings og /leveringsregler)', J(await rest(
 // ── Hver mal ────────────────────────────────────────────────────────────────
 for (const mal of ['bakeri', 'retail']) {
   console.log(`\nMalen ${mal}`);
-  await sett({ amendo_nettside_mal: mal, amendo_frontend_url: URL_FRONT + '/', amendo_moduler: ['b2b', 'helsebygget', 'bedriftspakker'] });
+  await sett({ amendo_nettside_mal: mal, amendo_frontend_url: URL_FRONT + '/', amendo_moduler: ['b2b', 'helsebygget', 'bedriftspakker'], amendo_avdelinger: [{ navn: 'Sentrum', adresse: 'Gata 1', telefon: '1', åpningstider: {} }, { navn: 'Nord', adresse: 'Gata 2', telefon: '2', åpningstider: {} }] });
   html = await side();
   o = oppsettFra(html);
   sjekk(`${mal}: oppsettet`, o.mal === mal && o.url === URL_FRONT && Array.isArray(o.skjul_faner) && Array.isArray(o.skjul_felt), o);
@@ -91,7 +91,8 @@ for (const mal of ['bakeri', 'retail']) {
     sjekk(`${mal}: fanen «${fane}» finnes og er skjult (knapp og panel)`, !!knapp && knapp.dataset.malSkjult === '1' && d.querySelector('#tab-' + fane)?.dataset.malSkjult === '1');
   }
   for (const felt of o.skjul_felt) {
-    const treff = felt.startsWith('#') ? [d.getElementById(felt.slice(1))].filter(Boolean) : [...d.querySelectorAll('[name]')].filter(e => e.name === felt || e.name.startsWith(felt + '['));
+    const re = new RegExp('^' + felt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').split('\\[\\*\\]').join('\\[[^\\]]*\\]') + '(\\[.*)?$');
+    const treff = felt.startsWith('#') ? [d.getElementById(felt.slice(1))].filter(Boolean) : [...d.querySelectorAll('[name]')].filter(e => re.test(e.name));
     sjekk(`${mal}: feltet «${felt}» finnes i admin og er skjult`, treff.length > 0 && treff.every(skjult), treff.length);
   }
   const vist = [...d.querySelectorAll('.amendo-tab')].filter(b => !skjult(b)).map(b => b.dataset.tab);
@@ -117,6 +118,25 @@ for (const mal of ['bakeri', 'retail']) {
   sjekk(`${mal}: Avdelinger har lenke bare når malens liste har en side for den`, !!d.querySelector('#tab-avdelinger > .amendo-se-nettside') === ('avdelinger' in o.sider), o.sider.avdelinger);
   sjekk(`${mal}: Moduler og Levering har ingen lenke`, !d.querySelector('#tab-moduler > .amendo-se-nettside') && !d.querySelector('#tab-levering > .amendo-se-nettside'));
 
+  if (mal === 'retail') {
+    // Det retail-malen leser, skal stå (lista fra retail-økta, 21.12.2026).
+    const synlig = el => !!el && !skjult(el);
+    sjekk('retail: «Frakt i kassen» står (kassen bruker /frakt)', synlig(d.getElementById('frakt_skjul_betalt')));
+    sjekk('retail: Henting, Levering og Kategori-overstyringer er skjult, fanen Levering står', skjult(d.getElementById('levering-henting')) && skjult(d.getElementById('levering-levering')) && skjult(d.getElementById('kategoriregler')) && synlig(d.querySelector('.amendo-tab[data-tab="levering"]')));
+    sjekk('retail: Sesong skjult; Bestselgere og Katalog skjult, «Kategorier i menyen» står', skjult(d.querySelector('.amendo-tab[data-tab="sesong"]')) && skjult(d.getElementById('bestselgere')) && skjult(d.getElementById('katalog')) && synlig(d.getElementById('meny-kategorier')) && synlig(d.querySelector('.amendo-tab[data-tab="produktvisning"]')));
+    sjekk('retail: Min side, Sporing og Drift skjult', ['mal-min-side', 'mal-sporing', 'nettside-drift'].every(id => skjult(d.getElementById(id))));
+    sjekk('retail: logo for lys bakgrunn, bransje, domener og tema skjult; firmanavn og logo står', ['butikk_logo_mork', 'butikk_bransje', 'butikk_domener', 'design_tema'].every(n => skjult(d.querySelector(`[name="${n}"]`))) && synlig(d.querySelector('[name="butikk_navn"]')));
+    sjekk('retail: farger, fonter, forsideflate og hjørneradius står', ['design_primærfarge', 'design_sekundærfarge', 'design_farger[bg]', 'design_font[familie]', 'design_font_brodtekst', 'design_forsideflate', 'design_hjorneradius'].every(n => synlig(d.querySelector(`[name="${n}"]`))));
+    const avd = d.querySelectorAll('#avdelinger-liste .avdeling-kort');
+    sjekk('retail: avdelingene viser navn, adresse, telefon, bilde og åpningstider', [...avd].every(k => ['navn', 'adresse', 'telefon', 'bilde'].every(f => synlig(k.querySelector(`[name$="[${f}]"]`))) && synlig(k.querySelector('.åpningstider-grid'))) && avd.length === 2);
+    sjekk('retail: henteinnstillingene per avdeling skjult, også overskriften', [...avd].every(k => ['henting_aktiv', 'prosesseringstid', 'cutoff', 'tidsluke', 'maks_per_tidsluke', 'bestillingsvindu_dager', 'klargjoring_minutter', 'inngang'].every(f => skjult(k.querySelector(`[name$="[${f}]"]`))) && [...k.querySelectorAll('label')].filter(l => /Henting-innstillinger/.test(l.textContent)).every(skjult)));
+    d.getElementById('legg-til-avdeling').click();
+    await new Promise(r => t.w.setTimeout(r, 10));
+    const ny = [...d.querySelectorAll('#avdelinger-liste .avdeling-kort')].at(-1);
+    sjekk('retail: ny avdeling får de samme feltene skjult', avd.length + 1 === d.querySelectorAll('#avdelinger-liste .avdeling-kort').length && skjult(ny.querySelector('[name$="[cutoff]"]')) && synlig(ny.querySelector('[name$="[navn]"]')));
+    sjekk('retail: toppbildet viser knapp 1, ikke knapp 2', synlig(d.querySelector('[name="forside[hero_knapp1_tekst]"]')) && skjult(d.querySelector('[name="forside[hero_knapp2_tekst]"]')) && skjult(d.querySelector('[name="forside[hero_knapp2_lenke]"]')));
+    sjekk('retail: Avdelinger → /kontakt, Produktvisning → /, ingen lenke for Sesong og Levering', d.querySelector('#tab-avdelinger > .amendo-se-nettside')?.getAttribute('href') === URL_FRONT + '/kontakt' && d.querySelector('#tab-produktvisning > .amendo-se-nettside')?.getAttribute('href') === URL_FRONT + '/' && !d.querySelector('#tab-sesong > .amendo-se-nettside') && !d.querySelector('#tab-levering > .amendo-se-nettside'));
+  }
   if (o.skjul_faner.length + o.skjul_felt.length > 0) {
     const vis = d.querySelector('.amendo-mal-vis-alt');
     const wrap = d.querySelector('.amendo-wrap');

@@ -14,9 +14,10 @@
  * - Hva hver mal IKKE leser, står i AMENDO_NETTSIDE_MAL_STOTTE (lista fra
  *   malens egen økt; filteret `amendo_nettside_mal_stotte`): `skjul_faner`
  *   (fanenøkler) og `skjul_felt` — et feltnavn i skjemaet (skjuler feltets
- *   .amendo-field; «design_farger[heroAccent]», og «forside[historie]»
- *   skjuler alle med det prefikset) eller en CSS-velger som begynner med #
- *   (skjuler hele elementet, f.eks. et kort).
+ *   .amendo-field; «design_tema», «avdelinger[*][cutoff]» for alle
+ *   avdelingene, og et navn skjuler også alle «navn[…]») eller #id (hele
+ *   elementet, f.eks. et kort). Et felt eller kort der alt som kan fylles ut
+ *   er skjult, skjules også (overskriften står ikke igjen alene).
  * - ⚠ Skjult er ikke slettet: feltene står i skjemaet og sendes som før, så
  *   en lagring tømmer aldri noe. «Vis alt» i stripen over fanene viser dem
  *   igjen (og en adresse som peker på en skjult fane, viser alt).
@@ -51,10 +52,43 @@ const AMENDO_NETTSIDE_SIDER = [
     'helsebygget'     => '/helsebygget',
 ];
 
-/** Det malene IKKE leser. Tom mal = ingenting skjult. */
+/**
+ * Det malene IKKE leser. Tom mal = ingenting skjult.
+ *
+ * retail: fra retail-malens økt, grenen designer-retting-lillelone 653b2a0,
+ * kontrollert 21.12.2026. Retail bruker WooCommerce-frakten via /frakt (så
+ * «Frakt i kassen» står), ikke levering.*, henting.* eller /leveringsregler;
+ * ikke sesongseksjoner, bestselgere, katalog, min_side, sporing (GTM står i
+ * butikkens konfig) eller drift; av butikken ikke logo_mork, bransje eller
+ * domener; ikke design.tema; av avdelingene bare navn, adresse, telefon,
+ * e-post, bilde og åpningstider; forsiden viser bare knapp 1 i toppbildet.
+ * Moduler skjules aldri (styrer pluginen, ikke bare nettsiden). Kategoriraden
+ * står: den leses av mega-menyen, som er av eller på per butikk.
+ *
+ * bakeri: ingen liste ennå.
+ */
 const AMENDO_NETTSIDE_MAL_STOTTE = [
     'bakeri' => ['skjul_faner' => [], 'skjul_felt' => [], 'sider' => []],
-    'retail' => ['skjul_faner' => [], 'skjul_felt' => [], 'sider' => []],
+    'retail' => [
+        'skjul_faner' => ['sesong'],
+        'skjul_felt'  => [
+            '#levering-henting', '#levering-levering', '#kategoriregler',
+            '#bestselgere', '#katalog',
+            '#mal-min-side', '#mal-sporing', '#nettside-drift',
+            'butikk_logo_mork', 'butikk_bransje', 'butikk_domener',
+            'design_tema',
+            'avdelinger[*][henting_aktiv]', 'avdelinger[*][prosesseringstid]', 'avdelinger[*][cutoff]',
+            'avdelinger[*][tidsluke]', 'avdelinger[*][maks_per_tidsluke]', 'avdelinger[*][bestillingsvindu_dager]',
+            'avdelinger[*][klargjoring_minutter]', 'avdelinger[*][inngang]',
+            'forside[hero_knapp2_tekst]', 'forside[hero_knapp2_lenke]',
+        ],
+        'sider' => [
+            'avdelinger'     => '/kontakt',
+            'produktvisning' => '/',   // «Kategorier i menyen» (meny_kategorier) står i headeren
+            'sesong'         => null,
+            'levering'       => null,
+        ],
+    ],
 ];
 
 /** '' | 'bakeri' | 'retail'. */
@@ -78,8 +112,8 @@ function amendo_nettside_mal_stotte($mal) {
     }
     return [
         'skjul_faner' => $liste($s['skjul_faner'] ?? [], '/^[a-z0-9_-]{1,60}$/'),
-        // Feltnavn (bokstaver, tall, _ - [ ] og æøå) eller en #id-velger.
-        'skjul_felt'  => $liste($s['skjul_felt'] ?? [], '/^(#[A-Za-z0-9_-]+|[\p{L}0-9_\-\[\]]+)$/u'),
+        // Feltnavn (bokstaver, tall, _ - [ ], [*] = alle indekser, æøå) eller en #id-velger.
+        'skjul_felt'  => $liste($s['skjul_felt'] ?? [], '/^(#[A-Za-z0-9_-]+|[\p{L}0-9_\-\[\]*]+)$/u'),
         'sider'       => $sider,
     ];
 }

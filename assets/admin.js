@@ -71,16 +71,39 @@ jQuery(function($) {
             $('.amendo-tab').filter(function() { return String($(this).data('tab')) === fane; }).attr('data-mal-skjult', '1');
             $('#tab-' + fane).attr('data-mal-skjult', '1');
         });
-        $.each(oppsett.skjul_felt || [], function(_, felt) {
-            if (felt.charAt(0) === '#') { $(document.getElementById(felt.slice(1))).attr('data-mal-skjult', '1'); return; }
-            $('[name]').filter(function() {
-                var n = String(this.name || '');
-                return n === felt || n.indexOf(felt + '[') === 0;
-            }).each(function() {
-                var $f = $(this).closest('.amendo-field');
-                if ($f.length) $f.attr('data-mal-skjult', '1');
-            });
+        // «avdelinger[*][cutoff]»: [*] = hvilken som helst indeks. Navnet selv, eller navnet + «[…]».
+        var feltMonster = $.map(oppsett.skjul_felt || [], function(felt) {
+            if (felt.charAt(0) === '#') return null;
+            var re = felt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').split('\\[\\*\\]').join('\\[[^\\]]*\\]');
+            return new RegExp('^' + re + '(\\[.*)?$');
         });
+        var merk = function() {
+            $.each(oppsett.skjul_felt || [], function(_, felt) {
+                if (felt.charAt(0) === '#') $(document.getElementById(felt.slice(1))).attr('data-mal-skjult', '1');
+            });
+            if (feltMonster.length) {
+                $('[name]').filter(function() {
+                    var n = String(this.name || '');
+                    return feltMonster.some(function(re) { return re.test(n); });
+                }).each(function() {
+                    var $f = $(this).closest('.amendo-field');
+                    if ($f.length) $f.attr('data-mal-skjult', '1');
+                });
+            }
+            // Et felt eller kort der ALT som kan fylles ut er skjult, skjules også
+            // (ellers står overskriften igjen alene). Innerst først.
+            $($('.amendo-field, .amendo-card').get().reverse()).each(function() {
+                var $el = $(this);
+                if ($el.is('[data-mal-skjult]') || $el.closest('[data-mal-skjult]').length) return;
+                var $inn = $el.find('input, select, textarea').filter('[name]').not('[type="hidden"]');
+                if ($inn.length && !$inn.filter(function() { return !$(this).closest('[data-mal-skjult]').length; }).length) $el.attr('data-mal-skjult', '1');
+            });
+        };
+        if ((oppsett.skjul_felt || []).length) {
+            merk();
+            // Nye avdelinger fra «Legg til avdeling» får de samme feltene.
+            $(document).on('click', '#legg-til-avdeling', function() { setTimeout(merk, 0); });
+        }
         var $vis = $('.amendo-mal-vis-alt');
         var visAlt = function(paa) {
             $wrap.toggleClass('amendo-mal-vis-alt', paa);

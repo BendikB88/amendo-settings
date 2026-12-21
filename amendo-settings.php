@@ -855,7 +855,7 @@ function amendo_settings_page() {
 
             <!-- LEVERING & HENTING -->
             <div class="amendo-panel" id="tab-levering">
-                <div class="amendo-card">
+                <div class="amendo-card" id="levering-henting">
                     <h2>Henting (Pickup)</h2>
                     <p class="amendo-desc">Kunder henter selv i butikken.</p>
                     <div class="amendo-field">
@@ -935,7 +935,7 @@ function amendo_settings_page() {
                     </div>
                 </div>
 
-                <div class="amendo-card">
+                <div class="amendo-card" id="levering-levering">
                     <h2>Levering (Delivery)</h2>
                     <p class="amendo-desc">Vi leverer til kunden.</p>
                     <div class="amendo-field">
@@ -988,7 +988,7 @@ function amendo_settings_page() {
                     </div>
                 </div>
 
-                <div class="amendo-card" data-amendo-del="kategoriregler">
+                <div class="amendo-card" id="kategoriregler" data-amendo-del="kategoriregler">
                     <?php amendo_lagring_felt('kategoriregler'); ?>
                     <h2>Kategori-overstyringer</h2>
                     <p class="amendo-desc">Overstyr prosesseringstid eller steng bestilling for spesifikke kategorier i perioder.</p>
