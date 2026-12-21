@@ -620,6 +620,12 @@ function amendo_forside_kort_rad($i, $rad) {
     <?php
 }
 
+/** Ser teksten ut som en adresse («produkter?kategori=71», «/kake», «https://…»)? (1.4.57) */
+function amendo_forside_ser_ut_som_adresse($tekst) {
+    $t = trim((string) $tekst);
+    return $t !== '' && (bool) preg_match('~^(https?://|www\.|/)|=|\.(no|com|se|dk)\b|^[a-z0-9-]+/[a-z0-9/-]*$~i', $t);
+}
+
 /** Én kategoriflis. */
 function amendo_forside_flis_rad($i, $rad) {
     $p = 'forside[kategorifliser][' . $i . ']';
@@ -642,9 +648,18 @@ function amendo_forside_flis_rad($i, $rad) {
             <textarea name="<?php echo esc_attr($p); ?>[tekst]" rows="2"><?php echo esc_textarea($rad['tekst'] ?? ''); ?></textarea>
         </div>
         <?php amendo_forside_media($p . '[bilde]', 'Bilde (tomt = kategoriens bilde)', $rad['bilde'] ?? '', 'image', '', $rad['bilde_id'] ?? 0); ?>
-        <div class="amendo-field">
-            <label>Lenketekst</label>
-            <input type="text" name="<?php echo esc_attr($p); ?>[lenke_tekst]" value="<?php echo esc_attr($rad['lenke_tekst'] ?? ''); ?>" placeholder="Se kategorien">
+        <?php
+        // 1.4.57: feltet er ORDENE på knappen, ikke en adresse — flisen lenker
+        // selv til kategorien over. En butikk skrev «produkter?kategori=71» her.
+        $lt = (string) ($rad['lenke_tekst'] ?? '');
+        ?>
+        <div class="amendo-field amendo-flis-knappetekst">
+            <label>Tekst på knappen (ikke en adresse)</label>
+            <input type="text" name="<?php echo esc_attr($p); ?>[lenke_tekst]" value="<?php echo esc_attr($lt); ?>" placeholder="Se kategorien">
+            <p class="field-help">Ordene kunden ser på knappen, f.eks. «Se kategorien». Flisen lenker selv til kategorien du har valgt over, så du trenger ingen adresse. Tomt = nettsidens egen tekst.</p>
+            <?php if (amendo_forside_ser_ut_som_adresse($lt)): ?>
+            <p class="amendo-flis-adresse-advarsel">⚠ Dette ser ut som en adresse, og vises ikke som en lenke. Skriv ordene som skal stå på knappen, eller la feltet stå tomt.</p>
+            <?php endif; ?>
         </div>
         <button type="button" class="amendo-btn-danger amendo-slett-rad">Slett flis</button>
     </div>

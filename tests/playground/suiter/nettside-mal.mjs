@@ -172,6 +172,33 @@ sjekk('sidemenyen: de skjulte fanene er fortsatt skjult', o.skjul_faner.every(f 
 sjekk('sidemenyen: en gruppe er skjult bare når alle fanene i den er det', [...t.d.querySelectorAll('.amendo-gruppe')].every(g => (g.dataset.malSkjult === '1') === [...g.querySelectorAll('.amendo-tab')].every(b => b.dataset.malSkjult === '1')));
 sjekk('sidemenyen: ingen JS-feil', t.feil.length === 0, t.feil);
 
+// ── Kategoriflisene: tekst på knappen, ikke en adresse ──────────────────────
+console.log('\nKategoriflisene');
+await sett({ amendo_nettside_mal: null, amendo_moduler: [] });
+html = await side();
+const mal0 = (html.match(/<template class="amendo-repeter-mal">[\s\S]*?name="forside\[kategorifliser\]\[__i__\]\[term_id\]"[\s\S]*?<\/template>/) || [''])[0];
+const termId = Number((mal0.match(/<option value="(\d+)"/) || [])[1] || 0);
+sjekk('en kategori å bruke i flisene', termId > 0, termId);
+await sett({ amendo_forside: { kategorifliser: [
+  { term_id: termId, tittel: 'A', lenke_tekst: 'produkter?kategori=71' },
+  { term_id: termId, tittel: 'B', lenke_tekst: 'Se kakene' },
+] } });
+html = await side();
+const rader = [...html.matchAll(/<div class="amendo-field amendo-flis-knappetekst">([\s\S]*?)<\/div>/g)].map(m => m[1]);
+sjekk('feltet heter «Tekst på knappen (ikke en adresse)», ikke «Lenketekst»', rader.length >= 3 && rader.every(r => r.includes('<label>Tekst på knappen (ikke en adresse)</label>')) && !/<label>Lenketekst<\/label>\s*<input[^>]*kategorifliser/.test(html), rader.length);
+sjekk('hjelpeteksten sier at flisen lenker selv til kategorien', rader.every(r => r.includes('Flisen lenker selv til kategorien du har valgt over, så du trenger ingen adresse.')));
+sjekk('lagret adresse («produkter?kategori=71»): advarsel', rader[0].includes('amendo-flis-adresse-advarsel') && rader[0].includes('ser ut som en adresse'), rader[0]);
+sjekk('vanlig tekst («Se kakene») og malen for nye fliser: ingen advarsel', !rader[1].includes('amendo-flis-adresse-advarsel') && !rader.at(-1).includes('amendo-flis-adresse-advarsel'));
+t = await dom(html, '#forside');
+const felt = t.d.querySelectorAll('.amendo-repeter-liste .amendo-flis-knappetekst input')[1];
+const advarsel = () => !!felt.closest('.amendo-flis-knappetekst').querySelector('.amendo-flis-adresse-advarsel');
+const skriv = v => { felt.value = v; felt.dispatchEvent(new t.w.Event('input', { bubbles: true })); return advarsel(); };
+sjekk('jsdom: adresser gir advarsel mens man skriver', ['https://butikk.no/kaker', '/produkter', 'produkter?kategori=71', 'www.butikk.no', 'butikk.no', 'produkter/kaker', 'kategori=71'].every(skriv));
+sjekk('jsdom: vanlig tekst gir ingen advarsel', ['Se kakene', 'Se alle', 'Kaker & kaffe', 'Klar for fest?', 'Kaker – 20 % rabatt', ''].every(v => !skriv(v)));
+sjekk('jsdom: én advarsel, ikke flere', (skriv('/a'), skriv('/ab'), felt.closest('.amendo-flis-knappetekst').querySelectorAll('.amendo-flis-adresse-advarsel').length === 1));
+sjekk('jsdom: ingen JS-feil', t.feil.length === 0, t.feil);
+await sett({ amendo_forside: null });
+
 // ── CSS og kildekoden ───────────────────────────────────────────────────────
 console.log('\nCSS og kildekoden');
 const css = readFileSync(resolve(REPO, 'assets/admin.css'), 'utf8');

@@ -88,7 +88,8 @@ const AMENDO_NETTSIDE_MAL_STOTTE = [
         'skjul_felt'  => [
             '#levering-henting', '#levering-levering', '#kategoriregler',
             '#bestselgere', '#katalog',
-            '#mal-min-side', '#mal-sporing', '#nettside-drift',
+            '#mal-min-side', '#mal-sporing',
+            '#nettside-drift', // INNTIL VIDERE (Bendik, 21.12.2026): retail-økta er bedt om å lese drift.*; tas ut av lista når den gjør det
             'butikk_logo_mork', 'butikk_bransje', 'butikk_domener',
             'design_tema',
             'avdelinger[*][henting_aktiv]', 'avdelinger[*][prosesseringstid]', 'avdelinger[*][cutoff]',

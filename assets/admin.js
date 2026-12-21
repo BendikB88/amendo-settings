@@ -59,6 +59,19 @@ jQuery(function($) {
     var tabParam = (window.location.search.match(/[?&]tab=([^&#]*)/) || [])[1] || '';
     if (!velgFane(window.location.hash)) velgFane(decodeURIComponent(tabParam));
 
+    // ── Kategoriflisene: tekst på knappen, ikke en adresse (1.4.57) ──
+    // Samme regel som amendo_forside_ser_ut_som_adresse() i includes/forside.php.
+    var serUtSomAdresse = function(v) {
+        v = String(v || '').trim();
+        return v !== '' && /^(https?:\/\/|www\.|\/)|=|\.(no|com|se|dk)\b|^[a-z0-9-]+\/[a-z0-9\/-]*$/i.test(v);
+    };
+    $(document).on('input change', '.amendo-flis-knappetekst input', function() {
+        var $felt = $(this).closest('.amendo-flis-knappetekst');
+        var adresse = serUtSomAdresse(this.value);
+        $felt.find('.amendo-flis-adresse-advarsel').remove();
+        if (adresse) $('<p class="amendo-flis-adresse-advarsel"></p>').text('⚠ Dette ser ut som en adresse, og vises ikke som en lenke. Skriv ordene som skal stå på knappen, eller la feltet stå tomt.').appendTo($felt);
+    });
+
     // ── Nettsidemalen (1.4.57, includes/nettside-mal.php) ──
     // Faner og felter malen ikke leser, merkes data-mal-skjult og skjules av
     // CSS (de står i skjemaet og sendes som før). «Se på nettsiden» øverst i
