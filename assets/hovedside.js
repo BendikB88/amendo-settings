@@ -24,6 +24,8 @@ jQuery(function($) {
             $g.append(this);
             $og.append($('<option></option>').val(String($(this).data('tab'))).text(tekst($(this))));
         });
+        // 1.4.57: en gruppe med bare faner nettsidemalen ikke bruker, skjules med dem.
+        if (!$knapper.not('[data-mal-skjult]').length) { $g.attr('data-mal-skjult', '1'); $og.attr('data-mal-skjult', '1'); }
         $grupper.append($g);
         $velg.append($og);
     };

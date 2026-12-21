@@ -59,6 +59,49 @@ jQuery(function($) {
     var tabParam = (window.location.search.match(/[?&]tab=([^&#]*)/) || [])[1] || '';
     if (!velgFane(window.location.hash)) velgFane(decodeURIComponent(tabParam));
 
+    // ── Nettsidemalen (1.4.57, includes/nettside-mal.php) ──
+    // Faner og felter malen ikke leser, merkes data-mal-skjult og skjules av
+    // CSS (de står i skjemaet og sendes som før). «Se på nettsiden» øverst i
+    // fanene som vises på nettsiden.
+    (function() {
+        var oppsett = {};
+        try { oppsett = JSON.parse($('#amendo-nettside-mal').text() || '{}') || {}; } catch (e) { oppsett = {}; }
+        var $wrap = $('.amendo-wrap').first();
+        $.each(oppsett.skjul_faner || [], function(_, fane) {
+            $('.amendo-tab').filter(function() { return String($(this).data('tab')) === fane; }).attr('data-mal-skjult', '1');
+            $('#tab-' + fane).attr('data-mal-skjult', '1');
+        });
+        $.each(oppsett.skjul_felt || [], function(_, felt) {
+            if (felt.charAt(0) === '#') { $(document.getElementById(felt.slice(1))).attr('data-mal-skjult', '1'); return; }
+            $('[name]').filter(function() {
+                var n = String(this.name || '');
+                return n === felt || n.indexOf(felt + '[') === 0;
+            }).each(function() {
+                var $f = $(this).closest('.amendo-field');
+                if ($f.length) $f.attr('data-mal-skjult', '1');
+            });
+        });
+        var $vis = $('.amendo-mal-vis-alt');
+        var visAlt = function(paa) {
+            $wrap.toggleClass('amendo-mal-vis-alt', paa);
+            $vis.text(paa ? 'Vis bare det malen bruker' : 'Vis alt');
+        };
+        $vis.on('click', function() { visAlt(!$wrap.hasClass('amendo-mal-vis-alt')); });
+        // En adresse som peker på en skjult fane: vis alt, ellers står man i en usynlig fane.
+        if ($('.amendo-tab.active').is('[data-mal-skjult]')) visAlt(true);
+
+        if (oppsett.url && /^https?:\/\//i.test(oppsett.url)) {
+            $.each(oppsett.sider || {}, function(fane, sti) {
+                var $panel = $('#tab-' + fane);
+                if (!$panel.length || $panel.children('.amendo-se-nettside').length || !/^\/[^\s"<>]*$/.test(String(sti))) return;
+                $('<a class="amendo-se-nettside" target="_blank" rel="noopener noreferrer"></a>')
+                    .attr('href', oppsett.url + (sti === '/' ? '/' : sti))
+                    .text('Se på nettsiden ↗')
+                    .prependTo($panel);
+            });
+        }
+    })();
+
     // ── Hvilke faner er endret? (includes/lagring.php) ──
     // Hele skjemaet sendes ved hver lagring. En del som lagres som én option
     // (forsiden, menyen …) lagres bare når noe i den er endret HER: første

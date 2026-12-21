@@ -223,7 +223,8 @@ add_action('amendo_admin_paneler', function() {
             <?php else: amendo_lagring_felt('om_oss'); endif; ?>
             <input type="hidden" name="om_oss[finnes]" value="1">
             <h2>Om oss</h2>
-            <p class="amendo-desc">Innholdet på siden /om-oss. Feltene her går foran ACF-feltene på WP-siden. Tomme felt viser det nettsiden viser i dag. Endringer vises på nettsiden innen 5 minutter.</p>
+            <p class="amendo-desc amendo-om-oss-her"><strong>Det er her du fyller ut siden Om oss på nettsiden (/om-oss).</strong> Når siden har innhold, kommer lenken «Om oss» i menyen av seg selv — du trenger ikke legge den inn under Meny.</p>
+            <p class="amendo-desc">Feltene her går foran ACF-feltene på WP-siden. Tomme felt viser det nettsiden viser i dag. Endringer vises på nettsiden innen 5 minutter.</p>
             <?php if (is_array($forslag)): ?>
                 <div class="amendo-b2b-melding amendo-b2b-melding-ok" id="om-oss-hentet">Feltene er fylt fra WP-siden «Om oss» (ID <?php echo (int) $forslag['id']; ?>). Ingenting er lagret ennå — se over og trykk Lagre.</div>
             <?php elseif ($status === 'ingen_side'): ?>

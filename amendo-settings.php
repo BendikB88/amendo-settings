@@ -36,6 +36,7 @@ require_once AMENDO_SETTINGS_PATH . 'includes/leveringsregler.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/helsebygget.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/mal.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/nettside-felter.php'; // 1.4.54: domener, bransje, farger, font, drift
+require_once AMENDO_SETTINGS_PATH . 'includes/nettside-mal.php';    // 1.4.57: nettsidemalen, skjulte felter, «Se på nettsiden»
 require_once AMENDO_SETTINGS_PATH . 'includes/bygg.php';           // 1.4.54: nytt bygg via deploy hook
 require_once AMENDO_SETTINGS_PATH . 'includes/instagram.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/kundefelter.php';

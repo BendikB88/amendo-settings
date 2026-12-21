@@ -1,0 +1,128 @@
+<?php
+/**
+ * Hvilken nettsidemal butikken bruker, og hva admin viser for den (1.4.57).
+ *
+ * Bendik, 21.12.2026: designeren fylte inn felter som retail-malen ikke
+ * leser, og fikk ingen beskjed om det. Nå vet pluginen hvilken mal
+ * butikken bruker (velgeren «Nettsidemal» i kortet Nettsiden i Butikk), og
+ * admin skjuler fanene og feltene malen ikke støtter.
+ *
+ * - `amendo_nettside_mal`: '' (ikke valgt = alt vises, som før), 'bakeri'
+ *   eller 'retail'. Bare admin: ingenting i REST endres.
+ * - Hva hver mal IKKE leser, står i AMENDO_NETTSIDE_MAL_STOTTE (lista fra
+ *   malens egen økt; filteret `amendo_nettside_mal_stotte`): `skjul_faner`
+ *   (fanenøkler) og `skjul_felt` — et feltnavn i skjemaet (skjuler feltets
+ *   .amendo-field; «design_farger[heroAccent]», og «forside[historie]»
+ *   skjuler alle med det prefikset) eller en CSS-velger som begynner med #
+ *   (skjuler hele elementet, f.eks. et kort).
+ * - ⚠ Skjult er ikke slettet: feltene står i skjemaet og sendes som før, så
+ *   en lagring tømmer aldri noe. «Vis alt» i stripen over fanene viser dem
+ *   igjen (og en adresse som peker på en skjult fane, viser alt).
+ * - «Se på nettsiden»: lenke øverst i hver fane som vises på nettsiden, til
+ *   Frontend-URL + siden (`sider`, per mal, ellers standarden). Uten
+ *   Frontend-URL ingen lenke.
+ *
+ * Skjulingen og lenkene gjøres av admin.js ut fra JSON-en i
+ * #amendo-nettside-mal, så det virker likt for faner fra kjernen og fra
+ * modulene, med og uten sidemenyen (hovedside).
+ */
+
+if (!defined('ABSPATH')) exit;
+
+const AMENDO_NETTSIDE_MALER = ['bakeri' => 'Bakeri', 'retail' => 'Retail'];
+
+/** Sidene hver fane vises på, når malen ikke sier noe annet. */
+const AMENDO_NETTSIDE_SIDER = [
+    'butikk'          => '/',
+    'design'          => '/',
+    'kontakt'         => '/kontakt',
+    'sosiale'         => '/',
+    'forside'         => '/',
+    'meny'            => '/',
+    'avdelinger'      => '/kontakt',
+    'om-oss'          => '/om-oss',
+    'sesong'          => '/',
+    'produktvisning'  => '/produkter',
+    'bedriftspakker'  => '/bedriftsavtale',
+    'helsebygget'     => '/helsebygget',
+];
+
+/** Det malene IKKE leser. Tom mal = ingenting skjult. */
+const AMENDO_NETTSIDE_MAL_STOTTE = [
+    'bakeri' => ['skjul_faner' => [], 'skjul_felt' => [], 'sider' => []],
+    'retail' => ['skjul_faner' => [], 'skjul_felt' => [], 'sider' => []],
+];
+
+/** '' | 'bakeri' | 'retail'. */
+function amendo_nettside_mal() {
+    $v = (string) get_option('amendo_nettside_mal', '');
+    return isset(AMENDO_NETTSIDE_MALER[$v]) ? $v : '';
+}
+
+/** { skjul_faner, skjul_felt, sider } for malen, rensede. */
+function amendo_nettside_mal_stotte($mal) {
+    $alle = apply_filters('amendo_nettside_mal_stotte', AMENDO_NETTSIDE_MAL_STOTTE);
+    $s = is_array($alle[$mal] ?? null) ? $alle[$mal] : [];
+    $liste = function($v, $monster) {
+        return array_values(array_unique(array_filter(array_map('strval', is_array($v) ? $v : []), function($x) use ($monster) { return (bool) preg_match($monster, $x); })));
+    };
+    $sider = AMENDO_NETTSIDE_SIDER;
+    foreach (is_array($s['sider'] ?? null) ? $s['sider'] : [] as $fane => $sti) {
+        if (!preg_match('/^[a-z0-9_-]{1,60}$/', (string) $fane)) continue;
+        if ($sti === null || $sti === '') unset($sider[$fane]);
+        elseif (is_string($sti) && preg_match('#^/[^\s"<>]*$#', $sti)) $sider[$fane] = $sti;
+    }
+    return [
+        'skjul_faner' => $liste($s['skjul_faner'] ?? [], '/^[a-z0-9_-]{1,60}$/'),
+        // Feltnavn (bokstaver, tall, _ - [ ] og æøå) eller en #id-velger.
+        'skjul_felt'  => $liste($s['skjul_felt'] ?? [], '/^(#[A-Za-z0-9_-]+|[\p{L}0-9_\-\[\]]+)$/u'),
+        'sider'       => $sider,
+    ];
+}
+
+/** Lagring fra hovedskjemaet, bare med markøren. */
+add_action('amendo_lagre_innstillinger', function($post) {
+    if (!isset($post['nettside_mal_finnes'])) return;
+    $v = (string) ($post['nettside_mal'] ?? '');
+    update_option('amendo_nettside_mal', isset(AMENDO_NETTSIDE_MALER[$v]) ? $v : '');
+});
+
+/** Velgeren i kortet Nettsiden. */
+function amendo_nettside_mal_felt() {
+    $mal = amendo_nettside_mal();
+    ?>
+    <div class="amendo-field">
+        <input type="hidden" name="nettside_mal_finnes" value="1">
+        <label for="nettside_mal">Nettsidemal</label>
+        <select id="nettside_mal" name="nettside_mal">
+            <option value="" <?php selected($mal, ''); ?>>Ikke valgt (vis alle felter)</option>
+            <?php foreach (AMENDO_NETTSIDE_MALER as $k => $navn): ?>
+            <option value="<?php echo esc_attr($k); ?>" <?php selected($mal, $k); ?>><?php echo esc_html($navn); ?></option>
+            <?php endforeach; ?>
+        </select>
+        <p class="field-help">Malen nettsiden er bygget på. Faner og felter malen ikke bruker, skjules her i Amendo (verdiene står). Endrer ingenting på nettsiden.</p>
+    </div>
+    <?php
+}
+
+/** Over fanene: oppsettet til admin.js, og stripen når noe er skjult. */
+add_action('amendo_admin_for_faner', function() {
+    $mal = amendo_nettside_mal();
+    $s = amendo_nettside_mal_stotte($mal);
+    $url = untrailingslashit((string) get_option('amendo_frontend_url', ''));
+    $oppsett = [
+        'mal'         => $mal,
+        'navn'        => $mal !== '' ? AMENDO_NETTSIDE_MALER[$mal] : '',
+        'skjul_faner' => $mal !== '' ? $s['skjul_faner'] : [],
+        'skjul_felt'  => $mal !== '' ? $s['skjul_felt'] : [],
+        'sider'       => (object) $s['sider'],
+        'url'         => preg_match('#^https?://#i', $url) ? esc_url_raw($url) : '',
+    ];
+    echo '<script type="application/json" id="amendo-nettside-mal">' . wp_json_encode($oppsett, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) . '</script>';
+    if ($oppsett['skjul_faner'] || $oppsett['skjul_felt']) {
+        printf(
+            '<div class="amendo-mal-stripe" id="amendo-mal-stripe">Viser det %s-malen bruker. Faner og felter malen ikke leser, er skjult. <button type="button" class="button-link amendo-mal-vis-alt">Vis alt</button></div>',
+            esc_html(strtolower($oppsett['navn']))
+        );
+    }
+});

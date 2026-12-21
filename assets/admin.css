@@ -528,3 +528,11 @@
 .amendo-hovedfarge .amendo-fargevelger { width: 40px; height: 36px; padding: 2px; margin-left: 6px; vertical-align: middle; border: 1px solid #d1d5db; border-radius: 6px; background: none; cursor: pointer; }
 .amendo-hovedfarge .amendo-fargeprove { bottom: auto; top: 37px; }
 .åpningstider-rad.amendo-mangler-tid input[type="time"] { border-color: #dc2626; background: #fef2f2; }
+
+/* 1.4.57: nettsidemalen — det malen ikke leser er skjult (står i skjemaet). */
+.amendo-wrap:not(.amendo-mal-vis-alt) [data-mal-skjult] { display: none !important; }
+.amendo-wrap.amendo-mal-vis-alt [data-mal-skjult] { opacity: .6; }
+.amendo-mal-stripe { margin: 0 0 12px; padding: 8px 12px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 6px; font-size: 13px; color: #1e3a8a; }
+.amendo-mal-stripe .amendo-mal-vis-alt { margin-left: 6px; }
+.amendo-se-nettside { float: right; margin: 0 0 8px 12px; font-size: 13px; text-decoration: none; }
+.amendo-om-oss-her { background: #f0fdf4; border-left: 3px solid #22c55e; padding: 8px 12px; color: #14532d; }

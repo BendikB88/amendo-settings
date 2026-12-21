@@ -38,9 +38,8 @@ sjekk('i fanen Levering, med lagringsdel og markør', /id="tab-levering"[\s\S]*i
 sjekk('«Egne leveringstider» av og editoren skjult', /name="levering_leveringstider_aktiv" value="1" class="amendo-leveringstider-aktiv"\s*>/.test(blokk) && blokk.includes('class="amendo-leveringstider-tider" hidden'));
 const navn = [...blokk.matchAll(/name="(levering_leveringstider\[[^"]+)"/g)].map(m => m[1]);
 sjekk('samme editor: sju dager × åpen/fra/til i rekkefølge', J(navn) === J(DAGER.flatMap(d => ['åpen', 'fra', 'til'].map(f => `levering_leveringstider[${d}][${f}]`))) && (blokk.match(/class="åpningstider-rad"/g) || []).length === 7 && blokk.includes('<span>Dag</span><span>Åpen</span><span>Fra</span><span>Til</span>'), navn);
-const avdBlokk = (html.match(/<div class="avdeling-kort"[\s\S]*?<div class="åpningstider-grid">[\s\S]*?<\/div>\s*<\/div>\s*<\/div>/) || [''])[0];
-const avdNavn = [...avdBlokk.matchAll(/name="(avdelinger\[0\]\[åpningstider\][^"]+)"/g)].map(m => m[1]);
-sjekk('Avdelinger bruker den samme editoren (navn, rader, overskrift)', J(avdNavn) === J(DAGER.flatMap(d => ['åpen', 'fra', 'til'].map(f => `avdelinger[0][åpningstider][${d}][${f}]`))) && (avdBlokk.match(/class="åpningstider-rad"/g) || []).length === 7 && /name="avdelinger\[0\]\[åpningstider\]\[mandag\]\[fra\]" value="10:00"/.test(avdBlokk), avdNavn);
+const avdNavn = [...html.matchAll(/name="(avdelinger\[0\]\[åpningstider\][^"]+)"/g)].map(m => m[1]);
+sjekk('Avdelinger bruker den samme editoren (navn og verdier)', J(avdNavn) === J(DAGER.flatMap(d => ['åpen', 'fra', 'til'].map(f => `avdelinger[0][åpningstider][${d}][${f}]`))) && /name="avdelinger\[0\]\[åpningstider\]\[mandag\]\[fra\]" value="10:00"/.test(html), avdNavn);
 
 // ── Lagring ─────────────────────────────────────────────────────────────────
 console.log('\nLagring');

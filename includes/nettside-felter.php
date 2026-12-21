@@ -352,6 +352,7 @@ function amendo_nettside_kort() {
                 <?php endforeach; ?>
             </select>
         </div>
+        <?php if (function_exists('amendo_nettside_mal_felt')) amendo_nettside_mal_felt(); // 1.4.57 ?>
         <div class="amendo-field">
             <label>Andre felter som bygges inn</label>
             <ul class="amendo-bygg-liste">
