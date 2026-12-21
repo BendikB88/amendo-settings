@@ -63,6 +63,11 @@ for (const [navn, body] of [['uten kropp', undefined], ['uten frontend_url', {}]
   r = await klargjor(A, body);
   sjekk(`ugyldig frontend_url (${navn}): 400`, r.status === 400 && r.json?.code === 'amendo_klargjor_ugyldig_url', { status: r.status, json: r.json });
 }
+// 1.4.57: ugyldig mal avvises også før noe endres.
+for (const [navn, mal] of [['ukjent', 'tull'], ['tom', ''], ['store bokstaver', 'Retail'], ['med mellomrom', ' retail'], ['liste', ['retail']], ['tall', 1], ['true', true]]) {
+  r = await klargjor(A, { ...URL1, mal });
+  sjekk(`ugyldig mal (${navn}): 400`, r.status === 400 && r.json?.code === 'amendo_klargjor_ugyldig_mal', { status: r.status, json: r.json });
+}
 let s = await lagret();
 sjekk('ingenting endret av avviste kall (secrets og Frontend-URL)', JSON.stringify(s) === JSON.stringify(for0), { s, for0 });
 sjekk('ingen nøkler laget av avviste kall', (await nokler()).nokler.length === n0, null);
@@ -74,6 +79,7 @@ const en = r.json;
 sjekk('administrator med applikasjonspassord: 200', r.status === 200, { status: r.status, json: en });
 sjekk('no-store i svaret', /no-store/.test(r.h.get('cache-control') || ''), r.h.get('cache-control'));
 sjekk('frontend_url lagret og i svaret (uten avsluttende /)', en?.frontend_url === 'https://butikk-en.vercel.app', en?.frontend_url);
+sjekk('uten mal: malen urørt, svaret har mal: "" (ikke valgt)', en?.mal === '' && (await lagret()).mal === null, { svar: en?.mal });
 const P = en?.woocommerce?.production, V = en?.woocommerce?.preview;
 sjekk('Production: read_write, ck_/cs_', P?.tilgang === 'read_write' && /^ck_[0-9a-f]{40}$/.test(P?.consumer_key) && /^cs_[0-9a-f]{40}$/.test(P?.consumer_secret), P);
 sjekk('Preview: read, ck_/cs_', V?.tilgang === 'read' && /^ck_[0-9a-f]{40}$/.test(V?.consumer_key) && /^cs_[0-9a-f]{40}$/.test(V?.consumer_secret), V);
@@ -261,6 +267,56 @@ sjekk('ingen logging', !/error_log|wc_get_logger|amendo_tellix_logg|_logg\(/.tes
 sjekk('ingen butikknavn', !/garcon|garçon|aanerud|emmk/i.test(src), null);
 sjekk('applikasjonspassord og manage_options kreves', /rest_get_authenticated_app_password/.test(src) && /manage_options/.test(src), null);
 
+// ── Nettsidemalen (1.4.57) ──────────────────────────────────────────────────
+console.log('\nNettsidemalen: mal i klargjør og PUT nettbutikk/mal');
+r = await klargjor(A, { frontend_url: 'https://mal.example.com', mal: 'retail' });
+sjekk('klargjør med mal retail: 200, mal i svaret og lagret', r.status === 200 && r.json?.mal === 'retail' && (await lagret()).mal === 'retail' && !!r.json?.kasse_secret, { status: r.status, mal: r.json?.mal });
+r = await klargjor(A, { frontend_url: 'https://mal.example.com' });
+sjekk('klargjør uten mal: malen står (retail)', r.status === 200 && r.json?.mal === 'retail' && (await lagret()).mal === 'retail', r.json?.mal);
+r = await klargjor(A, { frontend_url: 'https://mal.example.com', mal: null });
+sjekk('klargjør med mal null: malen står', r.status === 200 && r.json?.mal === 'retail', r.json?.mal);
+r = await klargjor(A, { frontend_url: 'https://mal.example.com', mal: 'bakeri' });
+sjekk('klargjør med mal bakeri: byttet', r.status === 200 && r.json?.mal === 'bakeri' && (await lagret()).mal === 'bakeri', r.json?.mal);
+
+const putMal = async (h, body, metode = 'PUT') => {
+  const res = await fetch(B + '/amendo-settings/v1/nettbutikk/mal', { method: metode, headers: { 'content-type': 'application/json', ...h }, body: body === undefined ? undefined : JSON.stringify(body) });
+  let json = null; try { json = await res.json(); } catch {}
+  return { status: res.status, json, h: res.headers };
+};
+const forMal = await lagret();
+r = await putMal({}, { mal: 'retail' });
+sjekk('PUT mal uten innlogging: 401', r.status === 401 && r.json?.code === 'amendo_klargjor_innlogging', r.json);
+const sm3 = await app('shop_manager');
+r = await putMal(basic(sm3.login, sm3.passord), { mal: 'retail' });
+sjekk('PUT mal som butikkansvarlig med applikasjonspassord: 403', r.status === 403 && r.json?.code === 'amendo_klargjor_tilgang', r.json);
+const mk = await get('/amendo-test/v1/v1457-mal-kapsel');
+sjekk('PUT mal som administrator med kapsel: 403', mk.status === 403 && mk.data?.code === 'amendo_klargjor_applikasjonspassord', mk);
+for (const m of ['GET', 'POST']) {
+  r = await putMal(A, m === 'GET' ? undefined : { mal: 'retail' }, m);
+  sjekk(`${m} nettbutikk/mal finnes ikke (bare PUT)`, r.status === 404, r.status);
+}
+for (const [navn, body] of [['uten kropp', undefined], ['uten mal', {}], ['ukjent', { mal: 'tull' }], ['store bokstaver', { mal: 'Retail' }], ['liste', { mal: ['retail'] }], ['tall', { mal: 1 }]]) {
+  r = await putMal(A, body);
+  sjekk(`PUT mal ugyldig (${navn}): 400`, r.status === 400 && r.json?.code === 'amendo_klargjor_ugyldig_mal', { status: r.status, json: r.json });
+}
+sjekk('ingenting endret av avviste kall', JSON.stringify(await lagret()) === JSON.stringify(forMal));
+r = await putMal(A, { mal: 'retail' });
+s = await lagret();
+sjekk('PUT mal retail: 200 { mal: "retail" }, no-store', r.status === 200 && JSON.stringify(r.json) === '{"mal":"retail"}' && /no-store/.test(r.h.get('cache-control') || ''), r.json);
+sjekk('… bare malen endret (secrets og Frontend-URL urørt)', s.mal === 'retail' && s.kasse === forMal.kasse && s.revalidering === forMal.revalidering && s.test === forMal.test && s.frontend_url === forMal.frontend_url, s);
+const side = await (await fetch(B + '/amendo-test/v1/v1414-side&rolle=admin')).text();
+sjekk('… «Nettsidemal» i admin viser Retail', /<option value="retail"\s+selected/.test(side));
+r = await putMal(A, { mal: '' });
+sjekk('PUT mal "": ikke valgt', r.status === 200 && r.json?.mal === '' && (await lagret()).mal === '', r.json);
+r = await putMal(A, { mal: null });
+sjekk('PUT mal null: ikke valgt', r.status === 200 && r.json?.mal === '', r.json);
+await opt({ amendo_test_login_stub: '1', amendo_test_login_tokens: { 'tok-admin': 'admin' } });
+r = await putMal({ 'X-Amendo-Test-Login': 'tok-admin' }, { mal: 'bakeri' });
+sjekk('PUT mal med platform-tokenet (amendo-login): 200', r.status === 200 && r.json?.mal === 'bakeri', { status: r.status, json: r.json });
+await opt({ amendo_test_login_stub: null, amendo_test_login_tokens: null });
+r = await putMal({ 'X-Amendo-Kasse-Secret': 'hemmelig-test-123' }, { mal: 'retail' });
+sjekk('kasse-secreten gir ingen tilgang: 401', r.status === 401, r.status);
+
 // Rydd: den faste kasse-secreten tilbake for suitene etter.
-await get('/amendo-test/v1/opt', { amendo_kasse_secret: 'hemmelig-test-123', amendo_kasse_test_secret: null, amendo_revalidate_secret: null, amendo_frontend_url: null });
+await get('/amendo-test/v1/opt', { amendo_kasse_secret: 'hemmelig-test-123', amendo_kasse_test_secret: null, amendo_revalidate_secret: null, amendo_frontend_url: null, amendo_nettside_mal: null });
 ferdig();

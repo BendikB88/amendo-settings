@@ -8,7 +8,9 @@
  * admin skjuler fanene og feltene malen ikke støtter.
  *
  * - `amendo_nettside_mal`: '' (ikke valgt = alt vises, som før), 'bakeri'
- *   eller 'retail'. Bare admin: ingenting i REST endres.
+ *   eller 'retail'. Ingenting i /settings eller /leveringsregler endres.
+ *   Settes også av platform: `mal` i POST nettbutikk/klargjor og
+ *   PUT nettbutikk/mal (includes/klargjor.php).
  * - Hva hver mal IKKE leser, står i AMENDO_NETTSIDE_MAL_STOTTE (lista fra
  *   malens egen økt; filteret `amendo_nettside_mal_stotte`): `skjul_faner`
  *   (fanenøkler) og `skjul_felt` — et feltnavn i skjemaet (skjuler feltets
@@ -31,7 +33,10 @@ if (!defined('ABSPATH')) exit;
 
 const AMENDO_NETTSIDE_MALER = ['bakeri' => 'Bakeri', 'retail' => 'Retail'];
 
-/** Sidene hver fane vises på, når malen ikke sier noe annet. */
+/**
+ * Sidene hver fane vises på, når malen ikke sier noe annet. Avdelinger står
+ * bare i malenes egne lister (Bendik: ingen fast gjetning).
+ */
 const AMENDO_NETTSIDE_SIDER = [
     'butikk'          => '/',
     'design'          => '/',
@@ -39,7 +44,6 @@ const AMENDO_NETTSIDE_SIDER = [
     'sosiale'         => '/',
     'forside'         => '/',
     'meny'            => '/',
-    'avdelinger'      => '/kontakt',
     'om-oss'          => '/om-oss',
     'sesong'          => '/',
     'produktvisning'  => '/produkter',

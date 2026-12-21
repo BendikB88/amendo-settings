@@ -65,6 +65,7 @@ add_action('rest_api_init', function() {
             'revalidering' => get_option('amendo_revalidate_secret', null),
             'test'         => get_option('amendo_kasse_test_secret', null),
             'frontend_url' => get_option('amendo_frontend_url', null),
+            'mal'          => get_option('amendo_nettside_mal', null), // 1.4.57
         ];
     });
 
@@ -79,6 +80,16 @@ add_action('rest_api_init', function() {
     });
 
     /** PUT frontend-url som administrator innlogget med kapsel (uten applikasjonspassord), internt. */
+    /** PUT nettbutikk/mal som administrator med kapsel (1.4.57). */
+    $r('/v1457-mal-kapsel', function() {
+        wp_set_current_user(get_user_by('login', 'admin')->ID);
+        $q = new WP_REST_Request('PUT', '/amendo-settings/v1/nettbutikk/mal');
+        $q->set_header('content-type', 'application/json');
+        $q->set_body(wp_json_encode(['mal' => 'bakeri']));
+        $s = rest_do_request($q);
+        return ['status' => $s->get_status(), 'data' => $s->get_data()];
+    });
+
     $r('/v1455-frontend-kapsel', function() {
         wp_set_current_user(get_user_by('login', 'admin')->ID);
         $q = new WP_REST_Request('PUT', '/amendo-settings/v1/nettbutikk/frontend-url');

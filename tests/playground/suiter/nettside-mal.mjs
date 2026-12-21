@@ -48,6 +48,12 @@ let t = await dom(html);
 sjekk('jsdom: ingenting merket skjult', t.d.querySelectorAll('[data-mal-skjult]').length === 0);
 sjekk('jsdom: uten Frontend-URL ingen «Se på nettsiden»', t.d.querySelectorAll('.amendo-se-nettside').length === 0);
 
+await sett({ amendo_frontend_url: URL_FRONT });
+t = await dom(await side());
+sjekk('ingen mal, med Frontend-URL: Forside, Om oss og Kontakt har lenken', ['forside', 'om-oss', 'kontakt'].every(f => t.d.querySelector('#tab-' + f + ' > .amendo-se-nettside')));
+sjekk('ingen mal: Avdelinger har INGEN lenke (kommer bare fra malens liste)', !t.d.querySelector('#tab-avdelinger > .amendo-se-nettside') && !('avdelinger' in oppsettFra(await side()).sider));
+await sett({ amendo_frontend_url: null });
+
 // ── Om oss ──────────────────────────────────────────────────────────────────
 console.log('\nOm oss');
 sjekk('Om oss sier at det er her siden fylles ut', html.includes('Det er her du fyller ut siden Om oss på nettsiden (/om-oss).'));
@@ -108,6 +114,7 @@ for (const mal of ['bakeri', 'retail']) {
     if (o.skjul_faner.includes(fane)) continue;
     sjekk(`${mal}: ${fane} har lenken`, !!d.querySelector('#tab-' + fane + ' > .amendo-se-nettside'));
   }
+  sjekk(`${mal}: Avdelinger har lenke bare når malens liste har en side for den`, !!d.querySelector('#tab-avdelinger > .amendo-se-nettside') === ('avdelinger' in o.sider), o.sider.avdelinger);
   sjekk(`${mal}: Moduler og Levering har ingen lenke`, !d.querySelector('#tab-moduler > .amendo-se-nettside') && !d.querySelector('#tab-levering > .amendo-se-nettside'));
 
   if (o.skjul_faner.length + o.skjul_felt.length > 0) {

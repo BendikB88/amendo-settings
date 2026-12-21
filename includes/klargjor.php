@@ -30,6 +30,12 @@
  * Feiler en nøkkel, slettes de nye som ble laget, og ingenting annet er
  * endret (500). De gamle nøklene slettes først når alt det nye er lagret.
  *
+ * 1.4.57: valgfritt `mal` ('bakeri' | 'retail') setter «Nettsidemal»
+ * (includes/nettside-mal.php); utelatt eller null = urørt, alt annet = 400
+ * `amendo_klargjor_ugyldig_mal` før noe er endret. Svaret har `mal` (det som
+ * står etter kallet, '' = ikke valgt). PUT nettbutikk/mal { mal } setter bare
+ * malen ('' eller null = ikke valgt), med samme tilgang.
+ *
  * Også her: PUT nettbutikk/frontend-url { url } (bare adressen, samme tilgang),
  * og hvem nøklene tilhører — i kortet Frontend og på Oversikt (se under).
  */
@@ -111,6 +117,11 @@ function amendo_klargjor(WP_REST_Request $req) {
     if ($url === '') {
         return new WP_REST_Response(['code' => 'amendo_klargjor_ugyldig_url', 'message' => 'frontend_url må være en https-adresse.'], 400);
     }
+    // 1.4.57: malen sjekkes også før noe endres.
+    $mal = is_array($p) && array_key_exists('mal', $p) && $p['mal'] !== null ? $p['mal'] : null;
+    if ($mal !== null && !amendo_klargjor_mal_gyldig($mal)) {
+        return new WP_REST_Response(['code' => 'amendo_klargjor_ugyldig_mal', 'message' => 'mal må være bakeri eller retail.'], 400);
+    }
 
     $bruker = get_current_user_id();
     $prod = amendo_klargjor_lag_nokkel($bruker, 'Vercel Production', 'read_write');
@@ -127,6 +138,7 @@ function amendo_klargjor(WP_REST_Request $req) {
     update_option('amendo_revalidate_secret', $reval);
     update_option('amendo_kasse_test_secret', $test);
     update_option('amendo_frontend_url', $url);
+    if ($mal !== null) update_option('amendo_nettside_mal', $mal);
 
     $gamle = get_option('amendo_klargjor_nokler', []);
     update_option('amendo_klargjor_nokler', [$prod[0], $prev[0]], false);
@@ -143,6 +155,7 @@ function amendo_klargjor(WP_REST_Request $req) {
         'revalidate_secret' => $reval,
         'test_secret'       => $test,
         'slettede_nokler'   => $slettet,
+        'mal'               => amendo_nettside_mal(),
     ], 200);
 }
 
@@ -182,6 +195,37 @@ function amendo_klargjor_frontend_url(WP_REST_Request $req) {
     }
     update_option('amendo_frontend_url', $url);
     return new WP_REST_Response(['frontend_url' => $url], 200);
+}
+
+// ── PUT nettbutikk/mal { mal } (1.4.57) ─────────────────────────────────────
+//
+// Bare «Nettsidemal» (includes/nettside-mal.php), samme tilgang som de andre
+// nettbutikk-rutene. 'bakeri' | 'retail'; '' eller null = ikke valgt.
+
+add_action('rest_api_init', function() {
+    register_rest_route('amendo-settings/v1', '/nettbutikk/mal', [
+        'methods'             => 'PUT',
+        'permission_callback' => 'amendo_klargjor_tilgang',
+        'callback'            => 'amendo_klargjor_mal',
+    ]);
+});
+
+/** Nøyaktig en av malene (ingen trimming eller store bokstaver). */
+function amendo_klargjor_mal_gyldig($mal) {
+    return is_string($mal) && isset(AMENDO_NETTSIDE_MALER[$mal]);
+}
+
+function amendo_klargjor_mal(WP_REST_Request $req) {
+    $p = $req->get_json_params();
+    if (!is_array($p) || !array_key_exists('mal', $p)) {
+        return new WP_REST_Response(['code' => 'amendo_klargjor_ugyldig_mal', 'message' => 'mal må være bakeri, retail eller tom.'], 400);
+    }
+    $mal = $p['mal'] === null ? '' : $p['mal'];
+    if ($mal !== '' && !amendo_klargjor_mal_gyldig($mal)) {
+        return new WP_REST_Response(['code' => 'amendo_klargjor_ugyldig_mal', 'message' => 'mal må være bakeri, retail eller tom.'], 400);
+    }
+    update_option('amendo_nettside_mal', $mal);
+    return new WP_REST_Response(['mal' => amendo_nettside_mal()], 200);
 }
 
 // ── Hvem nøklene tilhører (admin og Oversikt) ───────────────────────────────
