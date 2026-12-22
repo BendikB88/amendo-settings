@@ -89,7 +89,7 @@ r = await reserver(ikkeKasse);
 sjekk('ordre som ikke er fra kassen: 400 (samme svar)', r.status === 400 && r.json?.code === 'amendo_reserver_ukjent', r.json);
 const behandles = await ordre([{ id: enkel }], { status: 'processing' });
 r = await reserver(behandles);
-sjekk('ordre som ikke venter på betaling: 409 amendo_reserver_ikke_ubetalt', r.status === 409 && r.json?.code === 'amendo_reserver_ikke_ubetalt', r.json);
+sjekk('ordre som ikke venter på betaling: 400 amendo_reserver_ikke_ubetalt (409 er bare for lager)', r.status === 400 && r.json?.code === 'amendo_reserver_ikke_ubetalt', r.json);
 await lager([], { [enkel]: 1 });
 
 // ── Reservere ───────────────────────────────────────────────────────────────

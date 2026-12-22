@@ -9,12 +9,20 @@
  *
  * ── POST /amendo-settings/v1/reserver { ordre_id, ordrenokkel } ────────────
  * Header X-Amendo-Kasse-Secret (som /frakt; tom secret = 503, feil = 403).
+ * FASTE OG ULIKE SVAR (kontrakten, Bendik 22.12.2026) — nettsiden velger selv
+ * hva som stopper kjøpet (standard: 409 og 503 stopper, andre feil slipper det
+ * videre med en linje i loggen):
  *   200 { reservert_til: ISO 8601, varer: [{ product_id, variation_id, antall }] }
+ *       — også når det ikke er noe å reservere: varer: []
  *   409 { code: amendo_lager_ikke_nok, message, error, avviste_varer: [{ product_id,
  *         variation_id, grunn: "ikke_paa_lager", navn, onsket, tilgjengelig }] }
- *   400 amendo_reserver_ukjent: ukjent ordre / feil ordrenøkkel / ikke fra kassen · 409 amendo_reserver_ikke_ubetalt
- *   ⚠ ALDRI 404 fra ruten (retail-malen, 22.12.2026): bare 404 (ruten finnes ikke) slipper
- *   kjøpet videre uten reservasjon. Ingenting å reservere = 200 med varer: [].
+ *       — 409 brukes BARE for ikke nok på lager
+ *   503 { code: amendo_lager_opptatt } + Retry-After: 1 — låsen ble ikke ledig på 8 s
+ *   400 { code: amendo_reserver_ukjent } — ukjent ordre / feil ordrenøkkel / ikke fra kassen
+ *   400 { code: amendo_reserver_ikke_ubetalt } — ordren venter ikke på betaling
+ *   403 { code: amendo_ingen_tilgang } — feil eller manglende secret
+ *   503 { code: amendo_kasse_secret_mangler } — kasse-secreten er ikke satt i butikken
+ *   ⚠ Aldri 404 fra ruten: 404 betyr at ruten ikke finnes (eldre versjon).
  * Kalles etter hver POST og PUT av ordren. Reservasjonen er ordren SLIK DEN ER
  * LAGRET: radene for ordren byttes ut hver gang (fjernede linjer forsvinner).
  * Varighet: «Reservasjon ved ordre» (standard 10 min); fornyes ved hvert kall.
@@ -389,7 +397,7 @@ function amendo_lager_reserver_rest(WP_REST_Request $request) {
         return new WP_REST_Response(['code' => 'amendo_reserver_ukjent', 'message' => 'Fant ikke ordren.'], 400);
     }
     if (!$ordre->has_status('pending') || $ordre->get_date_paid()) {
-        return new WP_REST_Response(['code' => 'amendo_reserver_ikke_ubetalt', 'message' => 'Ordren venter ikke på betaling.'], 409);
+        return new WP_REST_Response(['code' => 'amendo_reserver_ikke_ubetalt', 'message' => 'Ordren venter ikke på betaling.'], 400);
     }
     $r = amendo_lager_reserver_ordre($ordre, amendo_lager_reservasjon_minutter('ordre'));
     if (!empty($r['opptatt'])) return amendo_lager_opptatt_svar();
