@@ -452,6 +452,9 @@ await status(VF1.id, 'cancelled');
 // ── Butikkens egne lagerfiltre (produktobjektet) ────────────────────────────
 console.log('\nButikkens egne filtre på produktobjektet, uten Amendo-filteret');
 const wf = (await produkt({ navn: 'Wcfilter 1459', lager: 100, sellable: 1 })).id;
+// Varen lages FØR filteret slås på: WooCommerce setter lagerstatusen ved lagring ut fra
+// det filtrerte tallet, og det er ikke det som testes her (en slik butikk holder statusen selv).
+const vw = await get('/amendo-test/v1/v1459-variabel', { navn: 'Wc 1459', lager: { S: 5, M: 5 }, sellable: { S: 0, M: 3 } });
 await opt({ amendo_test_lager_wcfilter: '1' });
 t = await tall(wf);
 sjekk('tilgjengelig = get_stock_quantity() gjennom butikkens filter (1), ikke _stock (100) — også for mange varer', t.tilgjengelig === 1 && t.mange?.[wf] === 1, t);
@@ -460,7 +463,6 @@ const W2 = await ordre([{ id: wf }]);
 const w1 = await reserver(W1);
 const w2 = await reserver(W2);
 sjekk('første ordre 200, andre 409', w1.status === 200 && w2.status === 409, [w1.status, w2.status]);
-const vw = await get('/amendo-test/v1/v1459-variabel', { navn: 'Wc 1459', lager: { S: 5, M: 5 }, sellable: { S: 0, M: 3 } });
 await bygg({ kjor: true });
 s = await storrelser();
 sjekk('/lager/storrelser: S (0 gjennom filteret) ute, M står', J(s.produkter?.[vw.id]) === '["M"]', [s.produkter?.[vw.id], await tall(vw.S), await tall(vw.M), await les(W2.id)]);
