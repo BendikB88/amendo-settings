@@ -26,19 +26,25 @@ const MONSTER = '/^(pa_)?(str|st(ø|o|oe)rrelser?|sizes?)($|[\\s-])/u';
 
 // ── Mønsteret ───────────────────────────────────────────────────────────────
 console.log('Hva er størrelse (samme mønster som retail-malen)');
-const saker = [
-  [['pa_storrelse', ''], true], [['', 'Størrelse'], true], [['pa_st%c3%b8rrelse', ''], true], [['pa_stoerrelse', ''], true],
-  [['', 'Size'], true], [['', 'sizes'], true], [['pa_size', ''], true], [['', 'STR'], true], [['pa_str', ''], true],
-  [['', 'Str STUDIO/GOZZIP'], true], [['pa_str-studio-gozzip', ''], true], [['', 'Størrelser 1'], true], [['pa_storrelser-1', ''], true],
-  [['', 'størrelse\u00a0EU'], true], [['', '  &nbsp;Størrelse '], true], [['', 'Str-EU'], true], [['', 'STØRRELSE'], true],
-  [['', 'Stropp'], false], [['', 'Strikk'], false], [['', 'Sizeguide'], false], [['', 'Str.'], false], [['', 'Storrelse_x'], false],
-  [['pa_farge', 'Farge'], false], [['', 'Konfeksjonsstørrelse'], false], [['', 'Strl'], false], [['', ''], false],
-  [['pa_farge', 'Størrelse'], true], [['pa_storrelse', 'Farge'], true],
-];
-const m = await get('/amendo-test/v1/v1458-monster', { tekster: saker.map(([[slug, navn]]) => ({ slug, navn })) });
-sjekk(`mønsterruta svarte for alle ${saker.length}`, m?.antall === saker.length && Array.isArray(m.svar), m);
-const svar = m?.svar || [];
-saker.forEach(([[slug, navn], forventet], i) => sjekk(`${J(slug || navn)}${slug && navn ? ' / ' + J(navn) : ''} → ${forventet ? 'størrelse' : 'ikke størrelse'}`, svar[i] === forventet, svar[i]));
+// Direkte i PHP: sakene står i mu/v1458-test.php, ingenting sendes med
+// forespørselen (i 51035477349 og 51039072468 kom kroppen aldri fram).
+const fast = await get('/amendo-test/v1/v1458-monster-fast');
+sjekk('PHP: alle 28 sakene kjørt', Array.isArray(fast) && fast.length === 28, fast);
+for (const k of Array.isArray(fast) ? fast : []) {
+  sjekk(`PHP ${J(k.slug || k.navn)}${k.slug && k.navn ? ' / ' + J(k.navn) : ''} → ${k.forventet ? 'størrelse' : 'ikke størrelse'}`, k.svar === k.forventet, k);
+}
+// Det samme mønsteret i JavaScript, lest ordrett fra PHP-kildekoden — slik
+// retail-malen kjører det (dekodet, trimmet, små bokstaver nb).
+const kildeM = readFileSync(resolve(REPO, 'includes/lager-storrelser.php'), 'utf8').match(/const AMENDO_STORRELSE_MONSTER = '\/(.+)\/u';/);
+const re = kildeM ? new RegExp(kildeM[1], 'u') : null;
+const norm = t => t.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/gu, ' ').trim().toLocaleLowerCase('nb');
+sjekk('JS: mønsteret lest fra kildekoden', re !== null);
+for (const [navn, forventet] of [['Størrelse', true], ['pa_storrelse', true], ['Størrelser 1', true], ['Str STUDIO/GOZZIP', true], ['Stropp', false]]) {
+  sjekk(`JS «${navn}» → ${forventet ? 'størrelse' : 'ikke størrelse'}`, re !== null && re.test(norm(navn)) === forventet);
+}
+// Diagnose av ruta med JSON-kropp (ingen sjekk): hva PHP faktisk fikk.
+const diag = await get('/amendo-test/v1/v1458-monster', { tekster: [{ slug: 'pa_storrelse', navn: 'Størrelse' }] });
+console.log('  (diagnose /v1458-monster med kropp:', J(diag) + ')');
 
 // ── Svaret ──────────────────────────────────────────────────────────────────
 console.log('\nSvaret');

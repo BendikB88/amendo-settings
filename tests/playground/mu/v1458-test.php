@@ -206,12 +206,40 @@ add_action('rest_api_init', function() {
         return ['om' => $neste ? $neste - time() : null, 'hendelser' => $antall];
     });
 
-    /** { tekster: [[slug, navn]] } → amendo_er_storrelse() for hver. */
-    $r('/v1458-monster', function($req) {
-        $p = $req->get_json_params() ?: [];
+    /**
+     * Mønsteret DIREKTE, uten noe fra forespørselen (Bendik 22.12.2026: i
+     * 51035477349 og 51039072468 kom kroppen til /v1458-monster aldri fram,
+     * og alle 28 ble røde): sakene står her, [slug, navn, forventet].
+     */
+    $r('/v1458-monster-fast', function() {
+        $nbsp = "\u{00A0}";
+        $saker = [
+            ['', 'Størrelse', true], ['pa_storrelse', '', true], ['', 'Størrelser 1', true], ['', 'Str STUDIO/GOZZIP', true], ['', 'Stropp', false],
+            ['pa_st%c3%b8rrelse', '', true], ['pa_stoerrelse', '', true], ['', 'Size', true], ['', 'sizes', true], ['pa_size', '', true],
+            ['', 'STR', true], ['pa_str', '', true], ['pa_str-studio-gozzip', '', true], ['pa_storrelser-1', '', true],
+            ['', 'størrelse' . $nbsp . 'EU', true], ['', '  &nbsp;Størrelse ', true], ['', 'Str-EU', true], ['', 'STØRRELSE', true],
+            ['', 'Strikk', false], ['', 'Sizeguide', false], ['', 'Str.', false], ['', 'Storrelse_x', false],
+            ['pa_farge', 'Farge', false], ['', 'Konfeksjonsstørrelse', false], ['', 'Strl', false], ['', '', false],
+            ['pa_farge', 'Størrelse', true], ['pa_storrelse', 'Farge', true],
+        ];
         $ut = [];
-        foreach ((array) ($p['tekster'] ?? []) as $x) $ut[] = amendo_er_storrelse((string) ($x['slug'] ?? ''), (string) ($x['navn'] ?? ''));
-        return ['antall' => count($ut), 'svar' => $ut];
+        foreach ($saker as [$slug, $navn, $forventet]) $ut[] = ['slug' => $slug, 'navn' => $navn, 'forventet' => $forventet, 'svar' => amendo_er_storrelse($slug, $navn)];
+        return $ut;
+    });
+
+    /** Diagnose: hva PHP fikk av forespørselen (logges av suiten, ingen sjekk). */
+    $r('/v1458-monster', function($req) {
+        $kropp = (string) $req->get_body();
+        json_decode($kropp, true);
+        return [
+            'metode'   => $req->get_method(),
+            'type'     => $req->get_content_type(),
+            'lengde'   => strlen($kropp),
+            'json'     => json_last_error_msg(),
+            'params'   => array_keys((array) ($req->get_json_params() ?: [])),
+            'alle'     => array_keys((array) $req->get_params()),
+            'tekster'  => is_array($req->get_param('tekster')) ? count($req->get_param('tekster')) : gettype($req->get_param('tekster')),
+        ];
     });
 
     /** Oversikt-sjekken direkte (modulen hovedside trengs ikke). */
