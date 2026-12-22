@@ -189,10 +189,14 @@ for (let runde = 1; runde <= 3; runde++) {
 
 console.log('\nLåsen løper ut av seg selv');
 const lv = (await produkt({ navn: 'Låst 1459', lager: 2 })).id;
+// Grunnlinje: samme kall uten lås (Playground bruker ofte 2–3 s per kall i Actions).
+const L0 = await ordre([{ id: lv }]);
+const grunn = (await reserver(L0)).ms;
+await status(L0.id, 'cancelled');
 await las({ sett: { [lv]: -30 } });
 let L1 = await ordre([{ id: lv }]);
 r = await reserver(L1);
-sjekk('en lås som har løpt ut (fra et kall som døde): 200 med en gang', r.status === 200 && r.ms < 3000, [r.status, r.ms]);
+sjekk('en lås som har løpt ut (fra et kall som døde): 200 uten å vente (≤ grunnlinjen + 1,5 s)', r.status === 200 && r.ms < grunn + 1500, [r.status, r.ms, grunn]);
 await las({ sett: { [lv]: 3 } });
 let L2 = await ordre([{ id: lv }]);
 r = await reserver(L2);
@@ -457,7 +461,7 @@ sjekk('første ordre 200, andre 409', w1.status === 200 && w2.status === 409, [w
 const vw = await get('/amendo-test/v1/v1459-variabel', { navn: 'Wc 1459', lager: { S: 5, M: 5 }, sellable: { S: 0, M: 3 } });
 await bygg({ kjor: true });
 s = await storrelser();
-sjekk('/lager/storrelser: S (0 gjennom filteret) ute, M står', J(s.produkter?.[vw.id]) === '["M"]', s.produkter?.[vw.id]);
+sjekk('/lager/storrelser: S (0 gjennom filteret) ute, M står', J(s.produkter?.[vw.id]) === '["M"]', [s.produkter?.[vw.id], await tall(vw.S), await tall(vw.M), await les(W2.id)]);
 await opt({ amendo_test_lager_wcfilter: null });
 await status(W1.id, 'cancelled');
 
@@ -490,6 +494,7 @@ await opt({ amendo_test_reval: null });
 await get('/amendo-test/v1/v1459-refunder', { id: RF.id });
 rev = await revLes();
 sjekk('refusjon med «legg tilbake på lager»: produkt-<slug> og kategorien', rev.length >= 1 && rev.flat().includes('produkt-reval-1459') && rev.flat().includes(`kategori-${rv.kategorier[1]}`) && !rev.flat().includes(`kategori-${rv.kategorier[0]}`), rev);
+await opt({ amendo_test_reval: null });
 await get('/amendo-test/v1/v1459-reval-mange', { antall: 650 });
 rev = await revLes();
 sjekk('650 tagger: delt i kall på høyst 300 (300, 300, 50), ingen tagg to ganger', J(rev.map(x => x.length)) === '[300,300,50]' && new Set(rev.flat()).size === 650, rev.map(x => x.length));
