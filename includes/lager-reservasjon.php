@@ -42,7 +42,8 @@
  * ── TALLET: tilgjengelig − reservert av andre = ledig ──────────────────────
  * tilgjengelig: amendo_lager_tilgjengelig() — WooCommerce sitt lager lest
  * GJENNOM PRODUKTOBJEKTET (lagerstyring uten restordre = get_stock_quantity(),
- * ellers ubegrenset = null, ikke is_in_stock() = 0), så butikkens egne filtre
+ * ellers ubegrenset = null, ikke is_purchasable() eller ikke is_in_stock() = 0),
+ * så butikkens egne filtre
  * på lageret gjelder av seg selv, som i wc/v3 (Bendik 22.12.2026). Det som
  * ikke dekkes, overstyres med filteret `amendo_lager_tilgjengelig`
  * ($antall ?int, $id, WC_Product). `/lager/storrelser` bruker
@@ -137,7 +138,9 @@ function amendo_lager_reservasjon_kort() {
 function amendo_lager_tilgjengelig(WC_Product $produkt) {
     $id = (int) $produkt->get_stock_managed_by_id();
     $styrt = $id === (int) $produkt->get_id() ? $produkt : (wc_get_product($id) ?: $produkt);
-    if (!$produkt->is_in_stock()) $antall = 0;
+    // Ikke kjøpbar = 0 (Bendik 22.12.2026): en butikk kan ha lageret fra kassesystemet i
+    // get_stock_quantity()/is_in_stock() og styre salget med is_purchasable().
+    if (!$produkt->is_purchasable() || !$produkt->is_in_stock()) $antall = 0;
     elseif ($styrt->managing_stock() && !$styrt->backorders_allowed()) $antall = max(0, (int) $styrt->get_stock_quantity());
     else $antall = null;
     $antall = apply_filters('amendo_lager_tilgjengelig', $antall, $id, $produkt);

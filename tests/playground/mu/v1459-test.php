@@ -18,6 +18,23 @@ if ($amendo_test_felt === '1' || $amendo_test_felt === '2') {
         return $v === '' ? $antall : (int) $v;
     }, 10, 2);
 }
+// '3': som en butikk med to tall — lager (get_stock_quantity) og selgbart (_test_sellable):
+// filteret gir det laveste, og varen er ikke kjøpbar når selgbart er 0 eller lavere.
+if ($amendo_test_felt === '3') {
+    add_filter('amendo_lager_tilgjengelig', function($antall, $id) {
+        $v = get_post_meta($id, '_test_sellable', true);
+        if ($v === '') return $antall;
+        return $antall === null ? (int) $v : min((int) $antall, (int) $v);
+    }, 10, 2);
+}
+if (get_option('amendo_test_ikke_kjopbar') === '1' || $amendo_test_felt === '3') {
+    foreach (['woocommerce_is_purchasable', 'woocommerce_variation_is_purchasable'] as $amendo_test_krok) {
+        add_filter($amendo_test_krok, function($ja, $p) {
+            $v = get_post_meta($p->get_id(), '_test_sellable', true);
+            return ($v !== '' && (int) $v <= 0) ? false : $ja;
+        }, 10, 2);
+    }
+}
 if ($amendo_test_felt === '2') {
     add_filter('amendo_lager_tilgjengelig_mange', function($kart, $ider) {
         update_option('amendo_test_mange_kalt', (int) get_option('amendo_test_mange_kalt', 0) + 1, false);
@@ -108,6 +125,16 @@ add_action('rest_api_init', function() {
         add_filter('amendo_revalider_lager_tags', $f);
         amendo_revalider_lager_varer([1]);
         remove_filter('amendo_revalider_lager_tags', $f);
+        return ['ok' => true];
+    });
+
+    /** Setter én meta på en vare: { id, nokkel (bare _test_*), verdi } */
+    $r('/v1459-meta', function($req) {
+        $p = $req->get_json_params() ?: [];
+        $n = (string) ($p['nokkel'] ?? '');
+        if (strpos($n, '_test_') !== 0) return ['ok' => false];
+        update_post_meta((int) ($p['id'] ?? 0), $n, (string) ($p['verdi'] ?? ''));
+        wc_delete_product_transients((int) ($p['id'] ?? 0));
         return ['ok' => true];
     });
 

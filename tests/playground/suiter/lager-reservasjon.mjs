@@ -465,6 +465,38 @@ sjekk('/lager/storrelser: S (0 gjennom filteret) ute, M står', J(s.produkter?.[
 await opt({ amendo_test_lager_wcfilter: null });
 await status(W1.id, 'cancelled');
 
+// ── To tall: lager og selgbart (is_purchasable) ─────────────────────────────
+console.log('\nTo tall: lager 3, selgbart 1 — filteret gir det laveste, is_purchasable styrer salget');
+await opt({ amendo_test_lager_felt: '3' });
+const to = (await produkt({ navn: 'To tall 1459', lager: 3, sellable: 1 })).id;
+t = await tall(to);
+sjekk('tilgjengelig = 1 (det laveste), også for mange varer', t.tilgjengelig === 1 && t.mange?.[to] === 1, t);
+const T3 = [await ordre([{ id: to }]), await ordre([{ id: to }]), await ordre([{ id: to }])];
+const svar3 = await Promise.all(T3.map(o => reserver(o)));
+sjekk('tre reservasjoner samtidig: nøyaktig én 200, to 409', svar3.filter(x => x.status === 200).length === 1 && svar3.filter(x => x.status === 409).length === 2, svar3.map(x => x.status));
+for (const o of T3) await status(o.id, 'cancelled');
+await lager([to], { [to]: 3 });
+await get('/amendo-test/v1/v1459-meta', { id: to, nokkel: '_test_sellable', verdi: '0' });
+t = await tall(to);
+sjekk('selgbart 0: ikke kjøpbar → tilgjengelig 0 selv med lager 3', t.tilgjengelig === 0 && t.mange?.[to] === 0, t);
+const T4 = await ordre([{ id: to }]);
+r = await reserver(T4);
+sjekk('… /reserver 409 med tilgjengelig 0', r.status === 409 && r.json?.avviste_varer?.[0]?.tilgjengelig === 0, r.json);
+await status(T4.id, 'cancelled');
+await opt({ amendo_test_lager_felt: null });
+console.log('\nIkke kjøpbar uten Amendo-filteret (bare WooCommerce sitt is_purchasable)');
+await opt({ amendo_test_ikke_kjopbar: '1' });
+const ik = (await produkt({ navn: 'Ikke kjøpbar 1459', lager: 5, sellable: 0 })).id;
+t = await tall(ik);
+sjekk('is_purchasable() usann → tilgjengelig 0 (lager 5), også for mange varer', t.tilgjengelig === 0 && t.mange?.[ik] === 0, t);
+const IK = await ordre([{ id: ik }]);
+r = await reserver(IK);
+sjekk('… /reserver 409', r.status === 409, r.status);
+r = await frakt({ varer: [{ product_id: ik, antall: 1 }], land: 'NO', postnummer: '0150' }, med);
+sjekk('… /frakt avviser varen', r.json?.avviste_varer?.some(a => a.product_id === ik), r.json?.avviste_varer);
+await status(IK.id, 'cancelled');
+await opt({ amendo_test_ikke_kjopbar: null });
+
 // ── Revalidering når lageret endres ─────────────────────────────────────────
 console.log('\nRevalidering når lageret trekkes eller legges tilbake');
 const revLes = async () => (await get('/amendo-test/v1/v1459-opt-les', { navn: 'amendo_test_reval' })).verdi || [];
