@@ -191,7 +191,10 @@ function amendo_frakt_valider($body) {
     $epost = $body['epost'] ?? '';
     $epost = is_string($epost) ? sanitize_email($epost) : '';
 
-    return ['varer' => $rene, 'land' => $land, 'postnummer' => $postnummer, 'sted' => $sted, 'kupong' => $kupong, 'epost' => $epost];
+    // 1.4.59: ordren kassen regner frakt for — dens egen lagerreservasjon telles ikke.
+    $ordre_id = isset($body['ordre_id']) ? amendo_frakt_heltall($body['ordre_id']) : 0;
+
+    return ['varer' => $rene, 'land' => $land, 'postnummer' => $postnummer, 'sted' => $sted, 'kupong' => $kupong, 'epost' => $epost, 'ordre_id' => max(0, (int) $ordre_id)];
 }
 
 /**
@@ -335,7 +338,7 @@ function amendo_frakt_beregn(array $inn) {
 
         $avviste = [];
         foreach ($inn['varer'] as $i => $vare) {
-            $grunn = amendo_frakt_legg_til($vare);
+            $grunn = amendo_frakt_legg_til($vare, $inn['ordre_id'] ?? 0);
             if ($grunn !== null) {
                 $avviste[] = ['indeks' => $i, 'product_id' => $vare['product_id'], 'variation_id' => $vare['variation_id'], 'grunn' => $grunn];
             }
@@ -413,7 +416,7 @@ function amendo_frakt_beregn(array $inn) {
 }
 
 /** Legger én linje i kurven. Returnerer null, eller en kort grunn. */
-function amendo_frakt_legg_til(array $vare) {
+function amendo_frakt_legg_til(array $vare, $ordre_id = 0) {
     $id = $vare['variation_id'] ?: $vare['product_id'];
     $produkt = wc_get_product($id);
     // Varianter som er slått av har status «private».
@@ -428,6 +431,13 @@ function amendo_frakt_legg_til(array $vare) {
     }
     if ($produkt->is_type('variable')) {
         return 'mangler_variant';
+    }
+
+    // 1.4.59: samme tall som /reserver — tilgjengelig minus andres reservasjoner
+    // (ordrens egen reservasjon telles ikke når `ordre_id` er med).
+    if (function_exists('amendo_lager_ledig')) {
+        $ledig = amendo_lager_ledig($produkt, (int) $ordre_id);
+        if ($ledig !== null && $ledig < $vare['antall']) return 'ikke_paa_lager';
     }
 
     $egenskaper = [];

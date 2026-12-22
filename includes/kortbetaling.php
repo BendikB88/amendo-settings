@@ -159,7 +159,11 @@ function amendo_adyen_betal($request) {
     $ordre = amendo_kortbetaling_ordre($body['ordre_id'] ?? null);
     if ($ordre instanceof WP_REST_Response) return $ordre;
 
-    $kort = amendo_kortbetaling_plukk($body['paymentMethod'] ?? null, AMENDO_KORT_FELTER);
+    // 1.4.59: reserverte ordrer sjekkes og forlenges før betalingen (includes/lager-reservasjon.php).
+    $lager = amendo_lager_for_betaling($ordre);
+    if ($lager) return $lager;
+
+    $kort =amendo_kortbetaling_plukk($body['paymentMethod'] ?? null, AMENDO_KORT_FELTER);
     if (!$kort || ($kort['type'] ?? '') !== 'scheme' || empty($kort['encryptedCardNumber'])) {
         return amendo_betaling_feil('Ugyldige kortdata', 400);
     }
@@ -424,6 +428,12 @@ function amendo_kortbetaling_betalt_avbrutt(WC_Order $ordre, string $psp, string
     if ($avvik) {
         $linjer[] = 'Beløpet stemmer ikke med ordretotalen, som er ' . $kr($ore, $valuta) . '.';
     }
+    // 1.4.59: reservert ordre der varene er solgt til andre i mellomtiden.
+    $lager_mangler = $ordre->get_meta('_amendo_lager_reservert') === '1' ? amendo_lager_mangler($ordre) : [];
+    if ($lager_mangler) {
+        $ordre->update_meta_data('_lager_mangler', '1');
+        $linjer[] = 'Ikke nok på lager: ' . amendo_lager_mangler_tekst($lager_mangler) . '.';
+    }
     $linjer[] = 'Ordren er satt fra «Avbrutt» til «On hold», og lageret er IKKE trukket (det trekkes hvis ordren settes til «Behandler»). Kontroller betalingen i Adyen, og avgjør om ordren skal behandles (sjekk at varene finnes) eller betalingen refunderes.';
 
     $id = $ordre->get_id();
@@ -455,6 +465,7 @@ function amendo_kortbetaling_betalt_avbrutt(WC_Order $ordre, string $psp, string
         . 'Ordretotal: ' . $kr($ore, $valuta) . ($avvik ? ' (stemmer IKKE med beløpet som er betalt)' : '') . "\n"
         . 'Betalingsmåte: ' . $navn . "\n"
         . ($psp !== '' ? "PSP-referanse: $psp\n" : '')
+        . ($lager_mangler ? 'Ikke nok på lager: ' . amendo_lager_mangler_tekst($lager_mangler) . "\n" : '')
         . "\nOrdren er satt til «On hold». Lageret er ikke trukket; det trekkes hvis ordren settes til «Behandler».\n"
         . "Kontroller betalingen i Adyen, og avgjør om ordren skal behandles (sjekk at varene finnes) eller betalingen refunderes.\n\n"
         . 'Ordren: ' . $ordre->get_edit_order_url() . "\n";
@@ -546,5 +557,8 @@ function amendo_kortbetaling_resultat(WC_Order $ordre, array $svar, int $ore) {
             $ordre->add_order_note('Adyen (' . $navn . '): ' . $kode . ($psp ? " $psp" : '') . ' — venter på Adyen.');
             $ordre->save();
     }
+    // 1.4.59: betalt, men varen ble solgt mens kunden betalte (includes/lager-reservasjon.php).
+    $frisk = wc_get_order($ordre->get_id());
+    if ($frisk && $frisk->get_meta('_lager_mangler') === '1') $ut['lager_mangler'] = true;
     return new WP_REST_Response($ut, 200);
 }

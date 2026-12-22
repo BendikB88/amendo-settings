@@ -60,8 +60,10 @@ mkdirSync(LOGG, { recursive: true });
 // Raskeste og mest grunnleggende først; hovedsuitens deler før de nyere.
 const REKKEFOLGE = [
   'frakt-beregning', 'frakt-validering', 'frakt-holio', 'kupong', 'rate-limit', 'sporing-og-secret', 'admin',
-  'admin-js', 'revalidering', 'bilder-og-sider', 'forside', 'kategorirad', 'cargonizer', 'betaling', 'kortbetaling', 'belopssikring', 'moduler', 'tellix', 'tellix-kunder', 'henting', 'henting-stengt', 'henting-ukedagsregler', 'lagring', 'kategorivelger', 'kundegrupper', 'helsebygget', 'leveringsregler', 'mal', 'wolt-gavekort', 'instagram', 'faktura', 'flytting', 'soknad', 'bedriftskunder', 'passordlenker', 'helsesjekk', 'velkomst-woo', 'faktura-kasse', 'orgnr-kasse', 'wolt-status', 'bedriftspakker', 'bp-oppfolging', 'bp-egen', 'meta-oppslag', 'sesong-kontakt', 'innhold', 'meny-kategorier', 'kundesjekk', 'tellix-tidsgrense', 'kolleger', 'b2b-lagre', 'henteblokk', 'hovedside', 'enkel-meny', 'henteblokk-yaymail', 'nettside', 'design', 'leveringstider', 'nettside-mal', 'lager-storrelser', 'oversikt', 'oversikt-hpos', 'hovedside-hpos', 'test-secret', 'klargjor', 'tilvalg',
+  'admin-js', 'revalidering', 'bilder-og-sider', 'forside', 'kategorirad', 'cargonizer', 'betaling', 'kortbetaling', 'belopssikring', 'moduler', 'tellix', 'tellix-kunder', 'henting', 'henting-stengt', 'henting-ukedagsregler', 'lagring', 'kategorivelger', 'kundegrupper', 'helsebygget', 'leveringsregler', 'mal', 'wolt-gavekort', 'instagram', 'faktura', 'flytting', 'soknad', 'bedriftskunder', 'passordlenker', 'helsesjekk', 'velkomst-woo', 'faktura-kasse', 'orgnr-kasse', 'wolt-status', 'bedriftspakker', 'bp-oppfolging', 'bp-egen', 'meta-oppslag', 'sesong-kontakt', 'innhold', 'meny-kategorier', 'kundesjekk', 'tellix-tidsgrense', 'kolleger', 'b2b-lagre', 'henteblokk', 'hovedside', 'enkel-meny', 'henteblokk-yaymail', 'nettside', 'design', 'leveringstider', 'nettside-mal', 'lager-storrelser', 'lager-reservasjon', 'oversikt', 'oversikt-hpos', 'hovedside-hpos', 'test-secret', 'klargjor', 'tilvalg',
 ];
+// Suiter som må ha flere PHP-arbeidere (se startServer).
+const SAMTIDIGE = { 'lager-reservasjon': '3' };
 const finnes = readdirSync(join(HER, 'suiter')).filter(f => f.endsWith('.mjs')).map(f => f.slice(0, -4));
 const ukjente = finnes.filter(s => !REKKEFOLGE.includes(s));
 const alle = [...REKKEFOLGE.filter(s => finnes.includes(s)), ...ukjente.sort()];
@@ -95,7 +97,10 @@ async function startServer(suite) {
   if (!(await portLedig())) throw new Error(`port ${PORT} er opptatt`);
   const logg = createWriteStream(join(LOGG, `${suite}.server.txt`));
   // PG_WORKERS=2 når maskinen har lite ledig minne (Playground bruker seks som standard).
-  const arbeidere = /^\d+$/.test(process.env.PG_WORKERS || '') ? [`--workers=${process.env.PG_WORKERS}`] : [];
+  // ⚠ Suiter som tester SAMTIDIGHET trenger flere arbeidere uansett: med én tar
+  // serveren ett kall om gangen, og testen ville vist ingenting (1.4.59).
+  const antall = SAMTIDIGE[suite] ?? (/^\d+$/.test(process.env.PG_WORKERS || '') ? process.env.PG_WORKERS : null);
+  const arbeidere = antall ? [`--workers=${antall}`] : [];
   const server = spawn(process.execPath, [cliBin, 'server', `--port=${PORT}`, ...arbeidere,
     '--mount-dir', REPO, '/wordpress/wp-content/plugins/amendo-settings',
     '--mount-dir', join(HER, 'mu'), '/wordpress/wp-content/mu-plugins',

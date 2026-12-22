@@ -59,6 +59,10 @@ function amendo_gateway_redirect_inner($request) {
         return amendo_betaling_feil('Fant ikke gateway: ' . $gateway_id, 404);
     }
 
+    // 1.4.59: reserverte ordrer sjekkes og forlenges før betalingen (includes/lager-reservasjon.php).
+    $lager = amendo_lager_for_betaling($order);
+    if ($lager) return $lager;
+
     // Gatewayer som Vipps leser WC()->session og WC()->customer, som er null i
     // REST. Last kurv/sesjon/kunde, og fyll kunden fra ordren (telefon og
     // adresse brukes bl.a. til forhåndsutfylling hos Vipps).
@@ -129,6 +133,13 @@ function amendo_create_adyen_session_inner($request) {
 
     if ($amount <= 0) {
         return amendo_betaling_feil('Ugyldig beløp', 400);
+    }
+
+    // 1.4.59: `reference` er ordre-ID-en (Klarna). Reserverte ordrer sjekkes
+    // og forlenges før betalingen; andre referanser som før.
+    if (preg_match('/^\d+$/', $ref)) {
+        $lager = amendo_lager_for_betaling(wc_get_order((int) $ref));
+        if ($lager) return $lager;
     }
 
     // Client key og miljø FØR sesjonen lages: med live-nøkler mot

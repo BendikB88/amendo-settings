@@ -2,14 +2,14 @@
 /**
  * Plugin Name: Amendo Innstillinger
  * Description: Innstillinger for butikk, design, kontakt, avdelinger og meny
- * Version: 1.4.58
+ * Version: 1.4.59
  * Update URI: false
  * Author: Amendo
  */
 
 if (!defined('ABSPATH')) exit;
 
-define('AMENDO_SETTINGS_VERSION', '1.4.58');
+define('AMENDO_SETTINGS_VERSION', '1.4.59');
 define('AMENDO_SETTINGS_PATH', plugin_dir_path(__FILE__));
 define('AMENDO_SETTINGS_URL', plugin_dir_url(__FILE__));
 
@@ -46,6 +46,7 @@ require_once AMENDO_SETTINGS_PATH . 'includes/sesong.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/om-oss.php';  // 1.4.48
 require_once AMENDO_SETTINGS_PATH . 'includes/katalog.php'; // 1.4.48: bestselgere og katalog
 require_once AMENDO_SETTINGS_PATH . 'includes/lager-storrelser.php'; // 1.4.58: GET /lager/storrelser
+require_once AMENDO_SETTINGS_PATH . 'includes/lager-reservasjon.php'; // 1.4.59: POST /reserver, lagerreservasjon i kassen
 require_once AMENDO_SETTINGS_PATH . 'includes/kontakt.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/tilvalg.php';
 // Sist: laster modulene som er på, og de kan bruke alt over.
@@ -672,6 +673,8 @@ function amendo_settings_page() {
                 <?php amendo_hemmelighet_kort('kasse'); ?>
 
                 <?php amendo_hemmelighet_kort('kasse_test'); // 1.4.55 ?>
+
+                <?php amendo_lager_reservasjon_kort(); // 1.4.59 ?>
 
                 <?php amendo_nettside_drift_kort(); ?>
             </div>

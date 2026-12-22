@@ -44,6 +44,13 @@
  * aldri wc_get_product() per variant.
  *
  * `If-None-Match` med versjonen = 304 uten innhold.
+ *
+ * 1.4.59 (Bendik): en variant teller også bare når LEDIG > 0 — tilgjengelig
+ * (amendo_lager_tilgjengelig_mange: `_stock` med lagerstyring uten restordre,
+ * ellers ubegrenset; et eget lagerfelt via filteret) minus reservasjonene på
+ * ubetalte ordrer, samme tall som /reserver (includes/lager-reservasjon.php).
+ * Varianter uten lagerstyring på en forelder som styrer lageret, telles på
+ * forelderen. En ny, avbrutt eller utløpt reservasjon gir et nytt bygg.
  */
 
 if (!defined('ABSPATH')) exit;
@@ -165,27 +172,44 @@ function amendo_lager_storrelser_regn() {
     }
     unset($treff);
 
-    // 3. Variantene som kan kjøpes: publisert, pris, instock/onbackorder.
+    // 3. Variantene som kan kjøpes: publisert, pris, instock/onbackorder, og
+    //    (1.4.59) ledig > 0 eller ubegrenset — tilgjengelig minus reservasjoner,
+    //    samme tall som /reserver (includes/lager-reservasjon.php).
     $varianter = []; // forelder => [ [ meta_key => verdi ] ]
+    $kandidater = []; // [ forelder, styrt_id, meta ]
     foreach (array_chunk(array_keys($produkter), 1000) as $bit) {
         $v = $wpdb->get_results(
             "SELECT p.ID, p.post_parent, pm.meta_key, pm.meta_value FROM {$wpdb->posts} p
              INNER JOIN {$wpdb->postmeta} pm ON pm.post_id = p.ID
              WHERE p.post_type = 'product_variation' AND p.post_status = 'publish'
                AND p.post_parent IN (" . amendo_lager_in($bit) . ")
-               AND (pm.meta_key IN ('_stock_status', '_price') OR pm.meta_key LIKE 'attribute\\_%')"
+               AND (pm.meta_key IN ('_stock_status', '_price', '_manage_stock') OR pm.meta_key LIKE 'attribute\\_%')"
         );
+        $foreldre_styrer = [];
+        foreach ((array) $wpdb->get_col("SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_manage_stock' AND meta_value = 'yes' AND post_id IN (" . amendo_lager_in($bit) . ")") as $fid) {
+            $foreldre_styrer[(int) $fid] = true;
+        }
         $per = [];
         foreach ((array) $v as $x) {
             $per[(int) $x->ID]['forelder'] = (int) $x->post_parent;
             $per[(int) $x->ID]['meta'][(string) $x->meta_key] = (string) $x->meta_value;
         }
-        foreach ($per as $x) {
+        foreach ($per as $vid => $x) {
             $m = $x['meta'] ?? [];
             if (!in_array($m['_stock_status'] ?? '', ['instock', 'onbackorder'], true)) continue;
             if (trim($m['_price'] ?? '') === '') continue;
-            $varianter[$x['forelder']][] = $m;
+            // Som get_stock_managed_by_id(): varianten selv, ellers forelderen når den styrer lageret.
+            $styrt = (($m['_manage_stock'] ?? 'no') !== 'yes' && isset($foreldre_styrer[$x['forelder']])) ? $x['forelder'] : (int) $vid;
+            $kandidater[] = [$x['forelder'], $styrt, $m];
         }
+    }
+    $styrte = array_values(array_unique(array_column($kandidater, 1)));
+    $tilgj = function_exists('amendo_lager_tilgjengelig_mange') ? amendo_lager_tilgjengelig_mange($styrte) : [];
+    $reservert = ($tilgj && function_exists('amendo_lager_reservert')) ? amendo_lager_reservert(array_keys(array_filter($tilgj, function($t) { return $t !== null; }))) : [];
+    foreach ($kandidater as [$forelder, $styrt, $m]) {
+        $t = $tilgj[$styrt] ?? null;
+        if ($t !== null && $t - (int) ($reservert[$styrt] ?? 0) <= 0) continue;
+        $varianter[$forelder][] = $m;
     }
 
     // 4. Svaret.
@@ -288,7 +312,11 @@ add_action('deleted_post', function($id, $post = null) {
 /** Meta skrevet rett (synk-tillegg bruker ofte update_post_meta). */
 function amendo_lager_storrelser_meta($meta_id, $post_id, $meta_key) {
     $k = (string) $meta_key;
-    if ($k === '_stock_status' || $k === '_price' || $k === '_product_attributes' || strpos($k, 'attribute_') === 0) amendo_lager_storrelser_utdatert();
+    // 1.4.59: lagertallet teller (tilgjengelig minus reservasjoner). Et eget
+    // lagerfelt (Playlot) legges til med filteret amendo_lager_storrelser_meta_nokler.
+    static $nokler = null;
+    if ($nokler === null) $nokler = (array) apply_filters('amendo_lager_storrelser_meta_nokler', ['_stock_status', '_price', '_product_attributes', '_stock', '_manage_stock', '_backorders']);
+    if (in_array($k, $nokler, true) || strpos($k, 'attribute_') === 0) amendo_lager_storrelser_utdatert();
 }
 foreach (['added_post_meta', 'updated_post_meta', 'deleted_post_meta'] as $amendo_lager_krok) {
     add_action($amendo_lager_krok, 'amendo_lager_storrelser_meta', 10, 3);
