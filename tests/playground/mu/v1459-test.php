@@ -101,6 +101,16 @@ add_action('rest_api_init', function() {
         return ['id' => $id, 'slug' => get_post_field('post_name', $id), 'kategorier' => $katider];
     });
 
+    /** { antall } tagger gjennom amendo_revalider_lager_varer() (filteret lager lista). */
+    $r('/v1459-reval-mange', function($req) {
+        $n = (int) ($req->get_json_params()['antall'] ?? 0);
+        $f = function() use ($n) { $t = []; for ($i = 1; $i <= $n; $i++) $t[] = 'kategori-' . (900000 + $i); return $t; };
+        add_filter('amendo_revalider_lager_tags', $f);
+        amendo_revalider_lager_varer([1]);
+        remove_filter('amendo_revalider_lager_tags', $f);
+        return ['ok' => true];
+    });
+
     /** Refusjon av én linje med «legg tilbake på lager»: { id } */
     $r('/v1459-refunder', function($req) {
         $o = wc_get_order((int) ($req->get_json_params()['id'] ?? 0));

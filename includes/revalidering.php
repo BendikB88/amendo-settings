@@ -142,7 +142,11 @@ function amendo_revalider_side() {
 // refusjon med «legg tilbake på lager»), får nettsiden taggene til varene:
 //   produkt-<slug>   hovedproduktets slug (også for varianter), som WordPress
 //                    lagrer den (post_name)
-//   kategori-<id>    product_cat-termene og overkategoriene deres
+//   kategori-<id>    varens egne product_cat-termer — IKKE overkategoriene:
+//                    malen legger dem til selv fra kategoritreet (retail-
+//                    malen 22.12.2026, som for WooCommerce-webhooken)
+// Ingen felles tagg (katalog/produkter): den ville tømt malens indeks.
+// Høyst 300 tagger per kall (malens grense); flere deles opp.
 // Taggene samles i forespørselen og sendes én gang (ingen tagg to ganger),
 // med oppfølgingen etter 30 s som ellers. Filteret amendo_revalider_lager_tags
 // kan endre lista. Reservasjoner (includes/lager-reservasjon.php) gir ingen
@@ -165,7 +169,7 @@ function amendo_revalider_lager_ordre($ordre) {
     amendo_revalider_lager_varer($ider);
 }
 
-/** Taggene for varene: produkt-<slug> og kategori-<id> (med overkategorier). */
+/** Taggene for varene: produkt-<slug> og kategori-<id> (bare varens egne kategorier). */
 function amendo_revalider_lager_tags(array $ider) {
     $tags = [];
     foreach (array_unique(array_map('intval', $ider)) as $id) {
@@ -173,10 +177,7 @@ function amendo_revalider_lager_tags(array $ider) {
         if ($p && $p->is_type('variation')) $p = wc_get_product($p->get_parent_id());
         if (!$p) continue;
         if ($p->get_slug() !== '') $tags[] = 'produkt-' . $p->get_slug();
-        foreach ($p->get_category_ids() as $kat) {
-            $tags[] = 'kategori-' . (int) $kat;
-            foreach (get_ancestors((int) $kat, 'product_cat', 'taxonomy') as $over) $tags[] = 'kategori-' . (int) $over;
-        }
+        foreach ($p->get_category_ids() as $kat) $tags[] = 'kategori-' . (int) $kat;
     }
     return array_values(array_unique((array) apply_filters('amendo_revalider_lager_tags', array_values(array_unique($tags)), $ider)));
 }
@@ -186,5 +187,5 @@ function amendo_revalider_lager_varer(array $ider) {
     $tags = array_values(array_diff(amendo_revalider_lager_tags($ider), $sendt));
     if (!$tags) return;
     $sendt = array_merge($sendt, $tags);
-    amendo_revalider($tags);
+    foreach (array_chunk($tags, 300) as $bit) amendo_revalider($bit);
 }

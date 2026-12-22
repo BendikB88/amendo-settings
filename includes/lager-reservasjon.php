@@ -12,7 +12,9 @@
  *   200 { reservert_til: ISO 8601, varer: [{ product_id, variation_id, antall }] }
  *   409 { code: amendo_lager_ikke_nok, message, error, avviste_varer: [{ product_id,
  *         variation_id, grunn: "ikke_paa_lager", navn, onsket, tilgjengelig }] }
- *   404 ukjent ordre / feil ordrenøkkel / ikke fra kassen · 409 amendo_reserver_ikke_ubetalt
+ *   400 amendo_reserver_ukjent: ukjent ordre / feil ordrenøkkel / ikke fra kassen · 409 amendo_reserver_ikke_ubetalt
+ *   ⚠ ALDRI 404 fra ruten (retail-malen, 22.12.2026): bare 404 (ruten finnes ikke) slipper
+ *   kjøpet videre uten reservasjon. Ingenting å reservere = 200 med varer: [].
  * Kalles etter hver POST og PUT av ordren. Reservasjonen er ordren SLIK DEN ER
  * LAGRET: radene for ordren byttes ut hver gang (fjernede linjer forsvinner).
  * Varighet: «Reservasjon ved ordre» (standard 10 min); fornyes ved hvert kall.
@@ -384,7 +386,7 @@ function amendo_lager_reserver_rest(WP_REST_Request $request) {
     // Samme svar for ukjent ordre, feil nøkkel og ordre som ikke er fra kassen.
     if (!$ordre instanceof WC_Order || $ordre instanceof WC_Order_Refund || $nokkel === ''
         || !hash_equals((string) $ordre->get_order_key(), $nokkel) || $ordre->get_meta('_nextjs_kasse') !== '1') {
-        return new WP_REST_Response(['code' => 'amendo_reserver_ukjent', 'message' => 'Fant ikke ordren.'], 404);
+        return new WP_REST_Response(['code' => 'amendo_reserver_ukjent', 'message' => 'Fant ikke ordren.'], 400);
     }
     if (!$ordre->has_status('pending') || $ordre->get_date_paid()) {
         return new WP_REST_Response(['code' => 'amendo_reserver_ikke_ubetalt', 'message' => 'Ordren venter ikke på betaling.'], 409);
