@@ -443,6 +443,59 @@ s = await storrelser();
 sjekk('… /lager/storrelser: ingen størrelser når forelderens eneste er reservert', J(s.produkter?.[vf.id]) === '[]', s.produkter?.[vf.id]);
 await status(VF1.id, 'cancelled');
 
+// ── Butikkens egne lagerfiltre (produktobjektet) ────────────────────────────
+console.log('\nButikkens egne filtre på produktobjektet, uten Amendo-filteret');
+const wf = (await produkt({ navn: 'Wcfilter 1459', lager: 100, sellable: 1 })).id;
+await opt({ amendo_test_lager_wcfilter: '1' });
+t = await tall(wf);
+sjekk('tilgjengelig = get_stock_quantity() gjennom butikkens filter (1), ikke _stock (100) — også for mange varer', t.tilgjengelig === 1 && t.mange?.[wf] === 1, t);
+const W1 = await ordre([{ id: wf }]);
+const W2 = await ordre([{ id: wf }]);
+const w1 = await reserver(W1);
+const w2 = await reserver(W2);
+sjekk('første ordre 200, andre 409', w1.status === 200 && w2.status === 409, [w1.status, w2.status]);
+const vw = await get('/amendo-test/v1/v1459-variabel', { navn: 'Wc 1459', lager: { S: 5, M: 5 }, sellable: { S: 0, M: 3 } });
+await bygg({ kjor: true });
+s = await storrelser();
+sjekk('/lager/storrelser: S (0 gjennom filteret) ute, M står', J(s.produkter?.[vw.id]) === '["M"]', s.produkter?.[vw.id]);
+await opt({ amendo_test_lager_wcfilter: null });
+await status(W1.id, 'cancelled');
+
+// ── Revalidering når lageret endres ─────────────────────────────────────────
+console.log('\nRevalidering når lageret trekkes eller legges tilbake');
+const revLes = async () => (await get('/amendo-test/v1/v1459-opt-les', { navn: 'amendo_test_reval' })).verdi || [];
+const sortert = a => J([...(a || [])].sort());
+await opt({ amendo_frontend_url: 'https://butikk.test', amendo_revalidate_secret: 'rev-1459', amendo_test_reval_fang: '1', amendo_test_reval: null });
+const rv = await produkt({ navn: 'Reval 1459', slug: 'reval-1459', lager: 5, kategorier: ['Klaer 1459', 'Jakker 1459'] });
+const forventet = ['produkt-reval-1459', `kategori-${rv.kategorier[1]}`, `kategori-${rv.kategorier[0]}`];
+const RV = await ordre([{ id: rv.id, antall: 2 }]);
+await reserver(RV);
+sjekk('reservasjon: ingen revalidering', (await revLes()).length === 0, await revLes());
+await betalWebhook(RV.id);
+let rev = await revLes();
+sjekk('betalt (lageret trukket 5 → 3): ett kall med produkt-<slug>, kategorien og overkategorien', rev.length === 1 && sortert(rev[0]) === sortert(forventet) && (await lager([rv.id]))[rv.id] === 3, [rev, forventet]);
+await opt({ amendo_test_reval: null });
+await status(RV.id, 'cancelled');
+rev = await revLes();
+sjekk('avbrutt (lagt tilbake 3 → 5): de samme taggene', rev.length === 1 && sortert(rev[0]) === sortert(forventet) && (await lager([rv.id]))[rv.id] === 5, rev);
+const vr = await get('/amendo-test/v1/v1459-variabel', { navn: 'Variant reval 1459', lager: { S: 3, M: 3 } });
+await opt({ amendo_test_reval: null });
+const VR = await ordre([{ id: vr.S }]);
+await betalWebhook(VR.id);
+rev = await revLes();
+sjekk('variant: hovedproduktets slug, ikke variantens', rev.length === 1 && rev[0].includes('produkt-' + vr.slug) && rev[0].filter(x => x.startsWith('produkt-')).length === 1, [rev, vr.slug]);
+const RF = await ordre([{ id: rv.id }]);
+await betalWebhook(RF.id);
+await opt({ amendo_test_reval: null });
+await get('/amendo-test/v1/v1459-refunder', { id: RF.id });
+rev = await revLes();
+sjekk('refusjon med «legg tilbake på lager»: produkt-<slug> og kategoriene', rev.length >= 1 && rev.flat().includes('produkt-reval-1459') && rev.flat().includes(`kategori-${rv.kategorier[0]}`), rev);
+await opt({ amendo_test_reval: null, amendo_frontend_url: null });
+const RX = await ordre([{ id: rv.id }]);
+await betalWebhook(RX.id);
+sjekk('uten Frontend-URL: ingen kall', (await revLes()).length === 0, await revLes());
+await opt({ amendo_test_reval_fang: null, amendo_revalidate_secret: null, amendo_test_reval: null });
+
 // ── Kildekoden ──────────────────────────────────────────────────────────────
 console.log('\nKildekoden');
 const { readFileSync } = await import('node:fs');

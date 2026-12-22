@@ -29,6 +29,33 @@ if ($amendo_test_felt === '2') {
     }, 10, 2);
 }
 
+// Butikkens EGNE lagerfiltre på produktobjektet (uten Amendo-filteret), som
+// en snippet kan gjøre: _test_sellable blir lagertallet.
+if (get_option('amendo_test_lager_wcfilter') === '1') {
+    foreach (['woocommerce_product_get_stock_quantity', 'woocommerce_product_variation_get_stock_quantity'] as $amendo_test_krok) {
+        add_filter($amendo_test_krok, function($antall, $p) {
+            $v = get_post_meta($p->get_id(), '_test_sellable', true);
+            return $v === '' ? $antall : (int) $v;
+        }, 10, 2);
+    }
+}
+
+// Kallene til nettsidens /api/revalidate fanges (ingen ekte HTTP).
+add_filter('pre_http_request', function($pre, $args, $url) {
+    if (get_option('amendo_test_reval_fang') !== '1' || strpos((string) $url, '/api/revalidate') === false) return $pre;
+    $alle = get_option('amendo_test_reval', []);
+    $alle[] = json_decode((string) ($args['body'] ?? ''), true)['tags'] ?? null;
+    update_option('amendo_test_reval', $alle, false);
+    return ['headers' => [], 'body' => '', 'response' => ['code' => 200, 'message' => 'OK'], 'cookies' => [], 'filename' => null];
+}, 10, 3);
+
+// Ingen oppfølging etter 30 s mens kallene fanges: WP-cron ville ellers sendt
+// den på en tilfeldig senere forespørsel og gitt et ekstra kall i tellingen.
+add_filter('pre_schedule_event', function($pre, $event) {
+    if (get_option('amendo_test_reval_fang') === '1' && is_object($event) && $event->hook === 'amendo_revalider_frontend') return true;
+    return $pre;
+}, 10, 2);
+
 // Mens låsen holdes: tidspunktet (per ordre), en pause, eller en feil.
 add_action('amendo_lager_las_holdt', function($ider, $ordre) {
     update_option('amendo_test_las_inn_' . $ordre->get_id(), microtime(true), false);
@@ -42,11 +69,23 @@ add_action('rest_api_init', function() {
         register_rest_route('amendo-test/v1', $sti, ['methods' => 'GET,POST', 'permission_callback' => '__return_true', 'callback' => $cb]);
     };
 
-    /** { navn, lager: int|null (null = uten lagerstyring), restordre, sellable } → id */
+    /** { navn, slug, kategorier: [navn, forelder?], lager: int|null (null = uten lagerstyring), restordre, sellable } → id, kategori-ID-er */
     $r('/v1459-produkt', function($req) {
         $p = $req->get_json_params() ?: [];
         $x = new WC_Product_Simple();
         $x->set_name((string) ($p['navn'] ?? 'Vare 1459'));
+        if (!empty($p['slug'])) $x->set_slug((string) $p['slug']);
+        $katider = [];
+        if (!empty($p['kategorier'])) {
+            $forelder = 0;
+            foreach ((array) $p['kategorier'] as $navn) { // overkategori først
+                $f = get_term_by('name', (string) $navn, 'product_cat');
+                $tid = $f ? (int) $f->term_id : (int) wp_insert_term((string) $navn, 'product_cat', ['parent' => $forelder])['term_id'];
+                $katider[] = $tid;
+                $forelder = $tid;
+            }
+            $x->set_category_ids([end($katider)]);
+        }
         $x->set_status('publish');
         $x->set_regular_price((string) ($p['pris'] ?? '100'));
         if (array_key_exists('lager', $p) && $p['lager'] !== null) {
@@ -59,7 +98,16 @@ add_action('rest_api_init', function() {
         }
         $id = $x->save();
         if (isset($p['sellable'])) update_post_meta($id, '_test_sellable', (string) $p['sellable']);
-        return ['id' => $id];
+        return ['id' => $id, 'slug' => get_post_field('post_name', $id), 'kategorier' => $katider];
+    });
+
+    /** Refusjon av én linje med «legg tilbake på lager»: { id } */
+    $r('/v1459-refunder', function($req) {
+        $o = wc_get_order((int) ($req->get_json_params()['id'] ?? 0));
+        $linjer = [];
+        foreach ($o->get_items() as $iid => $l) $linjer[$iid] = ['qty' => $l->get_quantity(), 'refund_total' => $l->get_total(), 'refund_tax' => []];
+        $ref = wc_create_refund(['order_id' => $o->get_id(), 'amount' => $o->get_total(), 'line_items' => $linjer, 'restock_items' => true]);
+        return ['ok' => !is_wp_error($ref)];
     });
 
     /** Variabel vare med størrelsene S og M, lager per variant (eller på forelderen). */
@@ -87,7 +135,7 @@ add_action('rest_api_init', function() {
         $prod->set_attributes([$a]);
         if (isset($p['forelder_lager'])) { $prod->set_manage_stock(true); $prod->set_stock_quantity((int) $p['forelder_lager']); }
         $id = $prod->save();
-        $ut = ['id' => $id];
+        $ut = ['id' => $id, 'slug' => get_post_field('post_name', $id)];
         foreach (['S', 'M'] as $t) {
             $v = new WC_Product_Variation();
             $v->set_parent_id($id);

@@ -40,8 +40,8 @@
  * jobben venter, får kallene forrige svar. Bare når ingenting er bygget,
  * bygger kallet selv (med lås; en annen som bygger = 503 med Retry-After).
  * Er svaret over en time gammelt, planlegges et nytt bygg (fanger skriving
- * rett i databasen som ingen krok ser). Bygget er noen få SQL-spørringer,
- * aldri wc_get_product() per variant.
+ * rett i databasen som ingen krok ser). Bygget er noen få SQL-spørringer;
+ * lagertallet (1.4.59) leses gjennom produktobjektene, med postene lastet først.
  *
  * `If-None-Match` med versjonen = 304 uten innhold.
  *

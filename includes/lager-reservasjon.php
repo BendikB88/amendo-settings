@@ -30,14 +30,15 @@
  * = '1', notat og e-post til butikken. Kortrutene svarer `lager_mangler: true`.
  *
  * ── TALLET: tilgjengelig − reservert av andre = ledig ──────────────────────
- * tilgjengelig: amendo_lager_tilgjengelig() — WooCommerce sitt lager som
- * standard (lagerstyring uten restordre = `_stock`, ellers ubegrenset = null,
- * utsolgt = 0), overstyrt med filteret `amendo_lager_tilgjengelig`
- * ($antall ?int, $id, WC_Product) — en butikk med et eget lagerfelt hekter på det
- * (der er `_stock_status` alltid instock). `/lager/storrelser` bruker
- * `amendo_lager_tilgjengelig_mange` ([$id => ?int], $ider) for å slippe
- * wc_get_product per variant; finnes bare enkeltfilteret, brukes det per vare.
- * ID-en er den lageret styres på (`get_stock_managed_by_id()`).
+ * tilgjengelig: amendo_lager_tilgjengelig() — WooCommerce sitt lager lest
+ * GJENNOM PRODUKTOBJEKTET (lagerstyring uten restordre = get_stock_quantity(),
+ * ellers ubegrenset = null, ikke is_in_stock() = 0), så butikkens egne filtre
+ * på lageret gjelder av seg selv, som i wc/v3 (Bendik 22.12.2026). Det som
+ * ikke dekkes, overstyres med filteret `amendo_lager_tilgjengelig`
+ * ($antall ?int, $id, WC_Product). `/lager/storrelser` bruker
+ * amendo_lager_tilgjengelig_mange() (samme regel med forhåndslastede poster,
+ * og filteret `amendo_lager_tilgjengelig_mange` til slutt). ID-en er den
+ * lageret styres på (`get_stock_managed_by_id()`).
  *
  * reservert: wc_reserved_stock — WooCommerce sin egen tabell, så kassen i
  * WooCommerce og Store API ser våre reservasjoner, og vi ser deres. Bare
@@ -134,34 +135,34 @@ function amendo_lager_tilgjengelig(WC_Product $produkt) {
 }
 
 /**
- * [$id => ?int] for mange varer (ID-ene lageret styres på), uten wc_get_product.
- * Standard fra metaen: utsolgt = 0, lagerstyring uten restordre = _stock, ellers null.
+ * [$id => ?int] for mange varer (ID-ene lageret styres på).
+ *
+ * ⚠ GJENNOM PRODUKTOBJEKTET, som amendo_lager_tilgjengelig() (Bendik
+ * 22.12.2026): get_stock_quantity(), is_in_stock() og managing_stock() går
+ * gjennom WooCommerce sine filtre, så butikkens egne lagerfiltre gjelder uten
+ * ekstra kode — det er slik wc/v3 viser riktig lager hos en butikk med eget
+ * lagerfelt. Postene, metaen og termene hentes først i noen få spørringer
+ * (_prime_post_caches), så wc_get_product() per vare ikke koster spørringer.
+ * `amendo_lager_tilgjengelig_mange` kan overstyre resultatet til slutt.
  */
 function amendo_lager_tilgjengelig_mange(array $ider) {
-    global $wpdb;
     $ider = array_values(array_unique(array_filter(array_map('intval', $ider))));
-    $kart = [];
     if (!$ider) return [];
-    $meta = [];
-    foreach (array_chunk($ider, 1000) as $bit) {
-        $rader = $wpdb->get_results("SELECT post_id, meta_key, meta_value FROM {$wpdb->postmeta}
-            WHERE post_id IN (" . implode(',', $bit) . ") AND meta_key IN ('_manage_stock', '_stock', '_backorders', '_stock_status')");
-        foreach ((array) $rader as $r) $meta[(int) $r->post_id][(string) $r->meta_key] = (string) $r->meta_value;
-    }
-    foreach ($ider as $id) {
-        $m = $meta[$id] ?? [];
-        if (($m['_stock_status'] ?? 'instock') === 'outofstock') $kart[$id] = 0;
-        elseif (($m['_manage_stock'] ?? 'no') === 'yes' && ($m['_backorders'] ?? 'no') === 'no') $kart[$id] = max(0, (int) floor((float) ($m['_stock'] ?? 0)));
-        else $kart[$id] = null;
-    }
-    if (has_filter('amendo_lager_tilgjengelig_mange')) {
-        $kart = (array) apply_filters('amendo_lager_tilgjengelig_mange', $kart, $ider);
-    } elseif (has_filter('amendo_lager_tilgjengelig')) {
-        foreach ($ider as $id) {
+    $kart = [];
+    foreach (array_chunk($ider, 500) as $bit) {
+        _prime_post_caches($bit, true, true);
+        $foreldre = [];
+        foreach ($bit as $id) {
+            $post = get_post($id);
+            if ($post && $post->post_parent) $foreldre[] = (int) $post->post_parent;
+        }
+        if ($foreldre) _prime_post_caches(array_values(array_unique($foreldre)), true, true);
+        foreach ($bit as $id) {
             $p = wc_get_product($id);
-            if ($p) $kart[$id] = apply_filters('amendo_lager_tilgjengelig', $kart[$id] ?? null, $id, $p);
+            $kart[$id] = $p ? amendo_lager_tilgjengelig($p) : null;
         }
     }
+    $kart = (array) apply_filters('amendo_lager_tilgjengelig_mange', $kart, $ider);
     foreach ($kart as $id => $v) $kart[$id] = $v === null ? null : max(0, (int) $v);
     return $kart;
 }
