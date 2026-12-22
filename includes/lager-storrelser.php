@@ -18,9 +18,9 @@
  *               trimmet, i produktets rekkefølge.
  *     flere_storrelser: { "<produkt-ID>": ["Størrelse", "Str STUDIO/GOZZIP"] }
  *               — produkter med FLERE størrelsesattributter (Bendik: si fra,
- *               ikke velg stille). `produkter` bruker det første (attributtets
- *               plass på produktet); de står også på Oversikt og i
- *               Produktvisning.
+ *               ikke velg stille). `produkter` har verdiene fra ALLE,
+ *               slått sammen i attributtenes rekkefølge (som indeksen i
+ *               retail-malen); de står også på Oversikt og i Produktvisning.
  *   }
  *
  * HVA ER STØRRELSE — nøyaktig det samme mønsteret som retail-malen
@@ -194,27 +194,32 @@ function amendo_lager_storrelser_regn() {
     $attributter = [];
     foreach ($produkter as $id => $treff) {
         if (count($treff) > 1) $flere[(string) $id] = array_map(function($a) { return $a['navn']; }, $treff);
-        $a = $treff[0];
-        $nokkel_a = $a['slug'] . "\0" . $a['navn'];
-        if (!isset($attributter[$nokkel_a])) $attributter[$nokkel_a] = ['slug' => rawurldecode($a['slug']), 'navn' => $a['navn'], 'produkter' => 0];
-        $attributter[$nokkel_a]['produkter']++;
+        // Flere størrelsesattributter: verdiene SLÅS SAMMEN i attributtenes
+        // rekkefølge, som indeksen i retail-malen (22.12.2026) — produktet
+        // står i tillegg i flere_storrelser, så ingenting velges stille.
+        $samlet = [];
+        foreach ($treff as $a) {
+            $nokkel_a = $a['slug'] . "\0" . $a['navn'];
+            if (!isset($attributter[$nokkel_a])) $attributter[$nokkel_a] = ['slug' => rawurldecode($a['slug']), 'navn' => $a['navn'], 'produkter' => 0];
+            $attributter[$nokkel_a]['produkter']++;
 
-        $alle = $a['global'] ? array_column($a['verdier'], 'navn') : $a['verdier'];
-        $paa = [];
-        foreach ($varianter[$id] ?? [] as $m) {
-            $verdi = $a['variasjon'] ? (string) ($m['attribute_' . $a['nokkel']] ?? '') : '';
-            if ($verdi === '') { foreach ($alle as $n) $paa[$n] = true; continue; } // «Alle»
-            if ($a['global']) {
-                foreach ($a['verdier'] as $t) if ($t['slug'] === $verdi) $paa[$t['navn']] = true;
-            } else {
-                $v = amendo_storrelse_verdi($verdi);
-                foreach ($alle as $n) {
-                    if ($n === $v || mb_strtolower($n, 'UTF-8') === mb_strtolower($v, 'UTF-8') || sanitize_title($n) === sanitize_title($v)) $paa[$n] = true;
+            $alle = $a['global'] ? array_column($a['verdier'], 'navn') : $a['verdier'];
+            $paa = [];
+            foreach ($varianter[$id] ?? [] as $m) {
+                $verdi = $a['variasjon'] ? (string) ($m['attribute_' . $a['nokkel']] ?? '') : '';
+                if ($verdi === '') { foreach ($alle as $n) $paa[$n] = true; continue; } // «Alle»
+                if ($a['global']) {
+                    foreach ($a['verdier'] as $t) if ($t['slug'] === $verdi) $paa[$t['navn']] = true;
+                } else {
+                    $v = amendo_storrelse_verdi($verdi);
+                    foreach ($alle as $n) {
+                        if ($n === $v || mb_strtolower($n, 'UTF-8') === mb_strtolower($v, 'UTF-8') || sanitize_title($n) === sanitize_title($v)) $paa[$n] = true;
+                    }
                 }
             }
+            foreach ($alle as $n) if (isset($paa[$n])) $samlet[] = $n;
         }
-        $ut[(string) $id] = array_values(array_filter($alle, function($n) use ($paa) { return isset($paa[$n]); }));
-        $ut[(string) $id] = array_values(array_unique($ut[(string) $id]));
+        $ut[(string) $id] = array_values(array_unique($samlet));
     }
 
     $innhold = ['attributter' => array_values($attributter), 'produkter' => (object) $ut, 'flere_storrelser' => (object) $flere];
@@ -366,7 +371,7 @@ function amendo_lager_storrelser_kort() {
             <?php if (!empty($d['attributter'])): ?> · <?php echo esc_html(implode(', ', array_map(function($a) { return $a['navn'] . ' (' . (int) $a['produkter'] . ')'; }, $d['attributter']))); ?><?php endif; ?></p>
             <?php if ($flere): ?>
             <div class="amendo-lager-flere">
-                <p><strong>⚠ <?php echo count($flere); ?> produkter har flere størrelsesattributter.</strong> Nettsiden bruker det første. Fjern det som ikke skal brukes:</p>
+                <p><strong>⚠ <?php echo count($flere); ?> produkter har flere størrelsesattributter.</strong> Nettsiden slår sammen størrelsene fra alle. Fjern det som ikke skal brukes:</p>
                 <ul>
                     <?php foreach (array_slice($flere, 0, 50) as $p): ?>
                     <li><a href="<?php echo esc_url(get_edit_post_link($p['id'], 'raw') ?: ''); ?>"><?php echo esc_html($p['navn'] !== '' ? $p['navn'] : '#' . $p['id']); ?></a> — <?php echo esc_html(implode(', ', $p['attributter'])); ?></li>
@@ -397,5 +402,5 @@ function amendo_lager_storrelser_oversikt_sjekk() {
     if (!$flere) return ['status' => 'ok', 'antall' => 0, 'tekst' => 'Ingen'];
     $linjer = [];
     foreach (array_slice($flere, 0, 20) as $p) $linjer[] = ['antall' => 1, 'tekst' => ($p['navn'] !== '' ? $p['navn'] : '#' . $p['id']) . ': ' . implode(', ', $p['attributter'])];
-    return ['status' => 'mangler', 'antall' => count($flere), 'tekst' => 'Nettsiden bruker det første størrelsesattributtet. Fjern det som ikke skal brukes.', 'linjer' => $linjer];
+    return ['status' => 'mangler', 'antall' => count($flere), 'tekst' => 'Nettsiden slår sammen størrelsene fra alle størrelsesattributtene. Fjern det som ikke skal brukes.', 'linjer' => $linjer];
 }

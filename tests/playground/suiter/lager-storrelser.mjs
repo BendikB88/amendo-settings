@@ -64,7 +64,7 @@ const forventet = {
   entitet: ['S & M'],
   lokal: ['M', 'L'],
   lokal_str: ['42'],
-  to: ['M'],
+  to: ['M', '1(38/40)'],
   ikke_variasjon: ['S', 'M'],
 };
 const forklaring = {
@@ -76,7 +76,7 @@ const forklaring = {
   entitet: 'HTML-dekodet («S &amp; M» → «S & M»)',
   lokal: 'lokalt attributt «Size», variant med «l» treffer «L», i produktets rekkefølge',
   lokal_str: 'lokalt «STR EU»',
-  to: 'to størrelsesattributter: det første brukes',
+  to: 'to størrelsesattributter: slått sammen i attributtenes rekkefølge (som retail-malen)',
   ikke_variasjon: 'størrelse som ikke brukes til varianter: alle verdiene når en variant er på lager',
 };
 for (const [k, v] of Object.entries(forventet)) {
@@ -88,7 +88,7 @@ for (const [k, hvorfor] of [['stropp', '«Stropp» er ikke størrelse'], ['farge
 sjekk('flere_storrelser: produktet med to størrelsesattributter, med navnene', J(h.j.flere_storrelser[String(d.to.id)]) === J(['Størrelse', 'Str STUDIO/GOZZIP']), h.j.flere_storrelser);
 sjekk('flere_storrelser: ingen av de andre', Object.keys(forventet).filter(k => k !== 'to').every(k => !(String(d[k].id) in h.j.flere_storrelser)));
 const A = Object.fromEntries(h.j.attributter.map(a => [a.slug, a]));
-sjekk('attributter: slug, navn og antall produkter', J(A.pa_storrelse) === J({ slug: 'pa_storrelse', navn: 'Størrelse', produkter: 6 }) && A['pa_str-studio-gozzip']?.produkter === 1 && A['pa_str-studio-gozzip']?.navn === 'Str STUDIO/GOZZIP' && A['pa_storrelser-1']?.navn === 'Størrelser 1' && A.size?.navn === 'Size' && A['str-eu']?.navn === 'STR EU', h.j.attributter);
+sjekk('attributter: slug, navn og antall produkter', J(A.pa_storrelse) === J({ slug: 'pa_storrelse', navn: 'Størrelse', produkter: 6 }) && A['pa_str-studio-gozzip']?.produkter === 2 && A['pa_str-studio-gozzip']?.navn === 'Str STUDIO/GOZZIP' && A['pa_storrelser-1']?.navn === 'Størrelser 1' && A.size?.navn === 'Size' && A['str-eu']?.navn === 'STR EU', h.j.attributter);
 sjekk('ingen kundedata eller andre produktfelter i svaret', !/pris|price|navn":"Test|sku|stock_quantity|email|epost/i.test(J(P)) && !/Test 1458/.test(h.tekst));
 
 // ── Hodene og 304 ───────────────────────────────────────────────────────────
