@@ -53,10 +53,12 @@ await las({ fjern: true });
 
 console.log('Samtidighet er mulig i serveren');
 {
-  const t0 = Date.now();
-  await Promise.all([get('/amendo-test/v1/v1459-sov', { ms: 1500 }), get('/amendo-test/v1/v1459-sov', { ms: 1500 })]);
-  const ms = Date.now() - t0;
-  sjekk('to kall som sover 1,5 s hver tar under 2,8 s til sammen (flere arbeidere)', ms < 2800, ms);
+  // Tidene måles i PHP: total tid i Actions har for mye støy fra oppstart av kallene.
+  await Promise.all([get('/amendo-test/v1/v1459-sov', { ms: 1500, merke: 'a' }), get('/amendo-test/v1/v1459-sov', { ms: 1500, merke: 'b' })]);
+  const a = (await get('/amendo-test/v1/v1459-opt-les', { navn: 'amendo_test_sov_a' })).verdi;
+  const b = (await get('/amendo-test/v1/v1459-opt-les', { navn: 'amendo_test_sov_b' })).verdi;
+  const overlapp = Array.isArray(a) && Array.isArray(b) ? Math.min(a[1], b[1]) - Math.max(a[0], b[0]) : null;
+  sjekk('to kall som sover 1,5 s hver kjørte samtidig i PHP (overlapper ≥ 1 s — flere arbeidere)', overlapp !== null && overlapp >= 1, [a, b, overlapp]);
 }
 
 // ── Tilgang ─────────────────────────────────────────────────────────────────
@@ -218,7 +220,7 @@ sjekk('… tomme felt med 10 og 30 som plassholder', /name="lager_res_ordre_min"
 await lagre({ lager_res_ordre_min: '5', lager_res_betaling_min: '20' });
 html = await side();
 sjekk('lagret 5 og 20', /name="lager_res_ordre_min" value="5"/.test(html) && /name="lager_res_betaling_min" value="20"/.test(html), null);
-const S5 = await ordre([{ id: tre }]);
+const S5 = await ordre([{ id: (await produkt({ navn: 'Fem 1459', lager: 2 })).id }]);
 r = await reserver(S5);
 l = await les(S5.id);
 sjekk('… reservasjonen varer nå 5 minutter', r.status === 200 && l.rader[0]?.min > 4.5 && l.rader[0]?.min <= 5.05, l.rader);

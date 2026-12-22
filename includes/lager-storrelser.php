@@ -313,7 +313,7 @@ add_action('deleted_post', function($id, $post = null) {
 function amendo_lager_storrelser_meta($meta_id, $post_id, $meta_key) {
     $k = (string) $meta_key;
     // 1.4.59: lagertallet teller (tilgjengelig minus reservasjoner). Et eget
-    // lagerfelt (Playlot) legges til med filteret amendo_lager_storrelser_meta_nokler.
+    // lagerfelt i en butikk legges til med filteret amendo_lager_storrelser_meta_nokler.
     static $nokler = null;
     if ($nokler === null) $nokler = (array) apply_filters('amendo_lager_storrelser_meta_nokler', ['_stock_status', '_price', '_product_attributes', '_stock', '_manage_stock', '_backorders']);
     if (in_array($k, $nokler, true) || strpos($k, 'attribute_') === 0) amendo_lager_storrelser_utdatert();

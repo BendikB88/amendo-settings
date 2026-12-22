@@ -217,7 +217,11 @@ add_action('rest_api_init', function() {
 
     /** Sover { ms }: viser at serveren tar imot to kall samtidig. */
     $r('/v1459-sov', function($req) {
-        usleep(max(0, (int) ($req->get_json_params()['ms'] ?? 0)) * 1000);
+        $p = $req->get_json_params() ?: [];
+        $start = microtime(true);
+        usleep(max(0, (int) ($p['ms'] ?? 0)) * 1000);
+        // Start og slutt i PHP: overlapper de, kjørte kallene samtidig.
+        if (!empty($p['merke'])) update_option('amendo_test_sov_' . preg_replace('/[^a-z0-9]/', '', (string) $p['merke']), [$start, microtime(true)], false);
         return ['ok' => true];
     });
 

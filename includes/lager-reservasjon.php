@@ -33,7 +33,7 @@
  * tilgjengelig: amendo_lager_tilgjengelig() — WooCommerce sitt lager som
  * standard (lagerstyring uten restordre = `_stock`, ellers ubegrenset = null,
  * utsolgt = 0), overstyrt med filteret `amendo_lager_tilgjengelig`
- * ($antall ?int, $id, WC_Product) — Playlot hekter på `_bbpl2_sellable_stock`
+ * ($antall ?int, $id, WC_Product) — en butikk med et eget lagerfelt hekter på det
  * (der er `_stock_status` alltid instock). `/lager/storrelser` bruker
  * `amendo_lager_tilgjengelig_mange` ([$id => ?int], $ider) for å slippe
  * wc_get_product per variant; finnes bare enkeltfilteret, brukes det per vare.
