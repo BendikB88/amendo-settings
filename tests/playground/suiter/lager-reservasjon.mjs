@@ -197,10 +197,12 @@ await las({ sett: { [lv]: -30 } });
 let L1 = await ordre([{ id: lv }]);
 r = await reserver(L1);
 sjekk('en lås som har løpt ut (fra et kall som døde): 200 uten å vente (≤ grunnlinjen + 1,5 s)', r.status === 200 && r.ms < grunn + 1500, [r.status, r.ms, grunn]);
-await las({ sett: { [lv]: 3 } });
 let L2 = await ordre([{ id: lv }]);
+const satt = (await las({ sett: { [lv]: 3 } })).naa;
 r = await reserver(L2);
-sjekk('en lås som holdes i 3 s til: kallet venter og får 200 når den løper ut', r.status === 200 && r.ms >= 2000 && r.ms < 9000, [r.status, r.ms]);
+const inn2 = (await get('/amendo-test/v1/v1459-inn', { ider: [L2.id] }))[L2.id];
+// Målt i PHP: låsen løper ut når hele sekundet etter utløpet er passert (> 3 s etter at den ble satt).
+sjekk('en lås som holdes i 3 s til: kallet venter til den løper ut og får 200', r.status === 200 && inn2 - satt >= 2.9 && inn2 - satt < 9, [r.status, inn2 - satt]);
 sjekk('… ingen lås står igjen', (await las({})).laser.length === 0, await las({}));
 
 console.log('\nLåsen slippes når kallet feiler');

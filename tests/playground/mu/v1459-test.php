@@ -281,7 +281,7 @@ add_action('rest_api_init', function() {
             $wpdb->query($wpdb->prepare("INSERT INTO {$wpdb->options} (option_name, option_value, autoload) VALUES (%s, %s, 'no')", 'amendo_lager_las_' . (int) $id, (time() + (int) $om) . ':test'));
         }
         if (!empty($p['fjern'])) $wpdb->query("DELETE FROM {$wpdb->options} WHERE option_name LIKE 'amendo\\_lager\\_las\\_%'");
-        return ['laser' => $wpdb->get_col("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE 'amendo\\_lager\\_las\\_%' ORDER BY option_name")];
+        return ['naa' => microtime(true), 'laser' => $wpdb->get_col("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE 'amendo\\_lager\\_las\\_%' ORDER BY option_name")];
     });
 
     /** Når kom kallene inn i låsen? { ider: [ordre] } → { ordre: mikrosekunder } */
@@ -317,6 +317,7 @@ add_action('rest_api_init', function() {
         $utlopt = 0;
         foreach ((array) _get_cron_array() as $h) if (isset($h['amendo_lager_reservasjon_utlopt'])) $utlopt += count($h['amendo_lager_reservasjon_utlopt']);
         return [
+            'wc'           => $x ? ['status' => $x->get_stock_status(), 'antall' => $x->get_stock_quantity(), 'styrer' => $x->managing_stock(), 'paa_lager' => $x->is_in_stock(), 'kjopbar' => $x->is_purchasable(), 'pris' => $x->get_price(), 'db_status' => get_post_meta($x->get_id(), '_stock_status', true), 'db_stock' => get_post_meta($x->get_id(), '_stock', true), 'selgbart' => get_post_meta($x->get_id(), '_test_sellable', true)] : null,
             'tilgjengelig' => $x ? amendo_lager_tilgjengelig($x) : null,
             'ledig'        => $x ? amendo_lager_ledig($x, (int) ($p['unntatt'] ?? 0)) : null,
             'mange'        => amendo_lager_tilgjengelig_mange([(int) $p['id']]),
