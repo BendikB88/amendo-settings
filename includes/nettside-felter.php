@@ -35,6 +35,14 @@
  *   design.hjorneradius     null eller heltall 0–40 (px), hjørneradius på
  *                           kort og knapper. null = temaets.
  *   Alle design.* starter et nytt bygg (includes/bygg.php).
+ *
+ * 1.4.58 (Bendik, 22.12.2026 — fra retail-butikkenes konfig i koden):
+ *   design.utseende          '' | 'moderne' | 'klassisk'. '' = malen bruker
+ *                            konfigen (`utseende`, der «emmk» = moderne).
+ *   design.kategorirad_i_meny null | true | false. null = malen bruker
+ *                            konfigen (`meny.mega`). Hvilke kategorier og
+ *                            rekkefølgen står i meny_kategorier/kategorirad.
+ *   Kortet «Retail-malen» i Design; bakeri-malen skjuler det.
  *   drift.rydd_aktiv        false — som RYDD_AKTIV uten verdi (rydderutinen
  *                           kansellerer ingenting)
  *   drift.belopssikring     true  — som BELOPSSIKRING uten verdi (på)
@@ -78,6 +86,9 @@ const AMENDO_NETTSIDE_FARGER = [
  */
 const AMENDO_NETTSIDE_FONTER = ['Playfair Display', 'Lora', 'Poppins', 'Montserrat', 'Inter', 'Bricolage Grotesque', 'DM Sans', 'Georgia'];
 const AMENDO_NETTSIDE_RADIUS_MAKS = 40;
+
+/** 1.4.58: design.utseende (verdien som lagres og sendes => navnet i admin). */
+const AMENDO_NETTSIDE_UTSEENDER = ['moderne' => 'Moderne', 'klassisk' => 'Klassisk'];
 
 const AMENDO_NETTSIDE_BRANSJER = ['bakeri' => 'Bakeri', 'annet' => 'Annet'];
 const AMENDO_NETTSIDE_DOMENER_MAKS = 20;
@@ -184,6 +195,18 @@ function amendo_nettside_radius($v) {
     return $n <= AMENDO_NETTSIDE_RADIUS_MAKS ? $n : null;
 }
 
+/** '' | moderne | klassisk. */
+function amendo_nettside_utseende_rens($v) {
+    return is_string($v) && isset(AMENDO_NETTSIDE_UTSEENDER[$v]) ? $v : '';
+}
+
+/** null | true | false fra '' / '1' / '0' (også true/false og 1/0). */
+function amendo_nettside_av_paa($v) {
+    if ($v === true || $v === 1 || $v === '1') return true;
+    if ($v === false || $v === 0 || $v === '0') return false;
+    return null;
+}
+
 // ── Lesing ──────────────────────────────────────────────────────────────────
 
 function amendo_nettside_json($option) {
@@ -232,6 +255,14 @@ function amendo_nettside_hjorneradius() {
     return amendo_nettside_radius(get_option('amendo_design_hjorneradius', ''));
 }
 
+function amendo_nettside_utseende() {
+    return amendo_nettside_utseende_rens(get_option('amendo_design_utseende', ''));
+}
+
+function amendo_nettside_kategorirad_i_meny() {
+    return amendo_nettside_av_paa(get_option('amendo_design_kategorirad_i_meny', ''));
+}
+
 /** drift.* som true/false; ikke lagret = standarden. */
 function amendo_nettside_drift() {
     $lagret = amendo_nettside_json('amendo_drift');
@@ -251,6 +282,8 @@ function amendo_nettside_settings(array $svar) {
     $svar['design']['font_brodtekst'] = amendo_nettside_font_brodtekst();
     $svar['design']['forsideflate'] = amendo_nettside_forsideflate();
     $svar['design']['hjorneradius'] = amendo_nettside_hjorneradius();
+    $svar['design']['utseende'] = amendo_nettside_utseende();                     // 1.4.58
+    $svar['design']['kategorirad_i_meny'] = amendo_nettside_kategorirad_i_meny(); // 1.4.58
     $svar['drift'] = amendo_nettside_drift();
     return $svar;
 }
@@ -267,6 +300,14 @@ function amendo_nettside_lagre(array $post) {
     if (array_key_exists('design_hjorneradius', $post)) {
         $r = amendo_nettside_radius($post['design_hjorneradius']);
         update_option('amendo_design_hjorneradius', $r === null ? '' : (string) $r);
+    }
+    // 1.4.58: samme regel — lagres når feltet er sendt.
+    if (array_key_exists('design_utseende', $post)) {
+        update_option('amendo_design_utseende', amendo_nettside_utseende_rens($post['design_utseende']));
+    }
+    if (array_key_exists('design_kategorirad_i_meny', $post)) {
+        $k = amendo_nettside_av_paa($post['design_kategorirad_i_meny']);
+        update_option('amendo_design_kategorirad_i_meny', $k === null ? '' : ($k ? '1' : '0'));
     }
 
     if (!isset($post['nettside_finnes'])) return;
@@ -440,6 +481,32 @@ function amendo_nettside_design_kort() {
                 <?php $r = amendo_nettside_hjorneradius(); ?>
                 <input type="number" id="design_hjorneradius" name="design_hjorneradius" value="<?php echo esc_attr($r === null ? '' : (string) $r); ?>" min="0" max="<?php echo (int) AMENDO_NETTSIDE_RADIUS_MAKS; ?>" step="1" placeholder="Temaets" style="width:110px"> px
                 <p class="field-help">Hvor runde hjørnene på kort og knapper er. 0 = skarpe hjørner. Tomt = temaets.</p>
+            </div>
+        </div>
+    </div>
+    <?php $u = amendo_nettside_utseende(); $kr = amendo_nettside_kategorirad_i_meny(); // 1.4.58 ?>
+    <div class="amendo-card" id="nettside-retail">
+        <h2>Utseende og meny <?php echo amendo_nettside_bygg_merke(); ?></h2>
+        <p class="amendo-desc">Gjelder nettsidemalen Retail. «Som i dag» = nettsiden bruker det den har i dag.</p>
+        <div class="amendo-grid-2">
+            <div class="amendo-field">
+                <label for="design_utseende">Utseende</label>
+                <select id="design_utseende" name="design_utseende">
+                    <option value="" <?php selected($u, ''); ?>>— Som i dag —</option>
+                    <?php foreach (AMENDO_NETTSIDE_UTSEENDER as $k => $navn): ?>
+                    <option value="<?php echo esc_attr($k); ?>" <?php selected($u, $k); ?>><?php echo esc_html($navn); ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <p class="field-help">Moderne eller klassisk stil på hele nettsiden.</p>
+            </div>
+            <div class="amendo-field">
+                <label for="design_kategorirad_i_meny">Kategorirad i menyen</label>
+                <select id="design_kategorirad_i_meny" name="design_kategorirad_i_meny">
+                    <option value="" <?php echo $kr === null ? 'selected' : ''; ?>>— Som i dag —</option>
+                    <option value="1" <?php echo $kr === true ? 'selected' : ''; ?>>På</option>
+                    <option value="0" <?php echo $kr === false ? 'selected' : ''; ?>>Av</option>
+                </select>
+                <p class="field-help">Raden med kategorier og nedtrekk under hovedmenyen. Hvilke kategorier som vises, velger du under Produktvisning.</p>
             </div>
         </div>
     </div>

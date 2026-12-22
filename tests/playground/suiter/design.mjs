@@ -171,6 +171,61 @@ sjekk('slagordet (ikke design): ingen jobb', b.om === null);
 await api('PUT', { url: null });
 await bygg({ nullstill: true });
 
+// ── 1.4.58: utseende og kategorirad i menyen ─────────────────────────────
+console.log('\n1.4.58: design.utseende og design.kategorirad_i_meny');
+await sett({ amendo_design_utseende: null, amendo_design_kategorirad_i_meny: null });
+s = await settings();
+sjekk('aldri lagret: utseende "" og kategorirad_i_meny null (= malen bruker konfigen)', s.design.utseende === '' && s.design.kategorirad_i_meny === null, [s.design.utseende, s.design.kategorirad_i_meny]);
+sjekk('de to står sist i design, etter hjorneradius', J(Object.keys(s.design).slice(-3)) === J(['hjorneradius', 'utseende', 'kategorirad_i_meny']), Object.keys(s.design));
+for (const [inn, ut] of [['moderne', 'moderne'], ['klassisk', 'klassisk'], ['emmk', ''], ['Moderne', ''], ['<b>', ''], ['', '']]) {
+  await lagre({ design_utseende: 'klassisk' });
+  await lagre({ design_utseende: inn });
+  const v = (await settings()).design.utseende;
+  sjekk(`utseende «${inn}» → «${ut}»`, v === ut, v);
+}
+for (const [inn, ut] of [['1', true], ['0', false], ['', null], ['ja', null], ['2', null]]) {
+  await lagre({ design_kategorirad_i_meny: '1' });
+  await lagre({ design_kategorirad_i_meny: inn });
+  const v = (await settings()).design.kategorirad_i_meny;
+  sjekk(`kategorirad_i_meny «${inn}» → ${ut}`, v === ut, v);
+}
+await lagre({ design_utseende: 'klassisk', design_kategorirad_i_meny: '0' });
+await lagre({ butikk_slagord: 'Slagord 1458' });
+s = await settings();
+sjekk('lagring uten feltene: urørt (klassisk, false)', s.design.utseende === 'klassisk' && s.design.kategorirad_i_meny === false, [s.design.utseende, s.design.kategorirad_i_meny]);
+
+html = await side();
+const valgt = navn => { const m = html.match(new RegExp('<select[^>]*name="' + navn + '"[^>]*>([\\s\\S]*?)</select>')); return m ? [...m[1].matchAll(/<option value="([^"]*)"\s*(selected)?/g)].map(x => x[1] + (x[2] ? '*' : '')) : null; };
+sjekk('admin: kortet «Utseende og meny» i Design, merket «Bygges inn»', /<div class="amendo-card" id="nettside-retail">\s*<h2>Utseende og meny <span class="amendo-bygg-merke"/.test(html) && html.indexOf('id="nettside-retail"') > html.indexOf('id="tab-design"') && html.indexOf('id="nettside-retail"') < html.indexOf('id="tab-kontakt"'));
+sjekk('Utseende: Som i dag / Moderne / Klassisk, klassisk valgt', J(valgt('design_utseende')) === J(['', 'moderne', 'klassisk*']), valgt('design_utseende'));
+sjekk('Kategorirad: Som i dag / På / Av, Av valgt (false er ikke «Som i dag»)', J(valgt('design_kategorirad_i_meny')) === J(['', '1', '0*']), valgt('design_kategorirad_i_meny'));
+await sett({ amendo_design_utseende: null, amendo_design_kategorirad_i_meny: null });
+html = await side();
+sjekk('aldri lagret: «Som i dag» valgt i begge', J(valgt('design_utseende')) === J(['*', 'moderne', 'klassisk']) && J(valgt('design_kategorirad_i_meny')) === J(['*', '1', '0']), [valgt('design_utseende'), valgt('design_kategorirad_i_meny')]);
+await lagre({ design_kategorirad_i_meny: '1' });
+html = await side();
+sjekk('true: «På» valgt', J(valgt('design_kategorirad_i_meny')) === J(['', '1*', '0']), valgt('design_kategorirad_i_meny'));
+
+await sett({ amendo_design_utseende: null, amendo_design_kategorirad_i_meny: null });
+r = await api('PUT', { url: HOOK });
+for (const [post, felt] of [[{ design_utseende: 'moderne' }, 'design.utseende'], [{ design_kategorirad_i_meny: '0' }, 'design.kategorirad_i_meny']]) {
+  await bygg({ nullstill: true });
+  await lagre(post);
+  const b2 = await bygg();
+  sjekk(`${felt} endret: jobb med «${felt}»`, b2.om !== null && J(b2.status.venter) === J([felt]), b2.status.venter);
+}
+await bygg({ nullstill: true });
+await lagre({ design_utseende: 'moderne', design_kategorirad_i_meny: '0' });
+b = await bygg();
+sjekk('samme verdier igjen: ingen jobb', b.om === null && b.status.venter.length === 0, b.status.venter);
+await sett({ amendo_design_utseende: null, amendo_design_kategorirad_i_meny: null });
+await bygg({ nullstill: true });
+await lagre({ design_utseende: '', design_kategorirad_i_meny: '' });
+b = await bygg();
+sjekk('aldri lagret → lagret tom: ingen jobb', b.om === null && b.status.venter.length === 0, b.status.venter);
+await api('PUT', { url: null });
+await bygg({ nullstill: true });
+
 // ── Åpen dag uten klokkeslett ───────────────────────────────────────────────
 console.log('\nAvdelinger: åpen dag må ha klokkeslett');
 const DAGER = ['mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag', 'søndag'];

@@ -245,6 +245,7 @@ add_action('amendo_admin_paneler', function() {
             </div>
             <template id="meny-kategori-mal"><?php amendo_meny_kategori_rad('__id__', ''); ?></template>
         </div>
+        <?php if (function_exists('amendo_lager_storrelser_kort')) amendo_lager_storrelser_kort(); // 1.4.58 ?>
     </div>
     <?php
 }, 5);
