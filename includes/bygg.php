@@ -76,7 +76,7 @@ function amendo_bygg_felter() {
         'amendo_design_hjorneradius'    => ['design.hjorneradius', function($v) { return amendo_nettside_radius($v === false ? '' : $v); }],
         // 1.4.58: designfeltene fra retail-konfigen.
         'amendo_design_utseende'        => ['design.utseende', function($v) { return amendo_nettside_utseende_rens($v); }],
-        'amendo_design_kategorirad_i_meny' => ['design.kategorirad_i_meny', function($v) { return amendo_nettside_av_paa($v); }],
+        'amendo_design_kategorirad_i_meny' => ['design.kategorirad_i_meny', function($v) { return $v === false ? null : amendo_nettside_av_paa($v); }], // false = finnes ikke (ikke «Av»)
         'amendo_kontakt_telefon'        => ['kontakt.telefon', $tekst],
         'amendo_kontakt_epost'          => ['kontakt.epost', $tekst],
         'amendo_levering_produkt_id'    => ['levering.produkt_id', function($v) { return amendo_mal_tall($v === false ? '' : $v, 1, PHP_INT_MAX); }],

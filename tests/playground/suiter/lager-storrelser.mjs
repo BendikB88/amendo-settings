@@ -35,7 +35,9 @@ const saker = [
   [['pa_farge', 'Farge'], false], [['', 'Konfeksjonsstørrelse'], false], [['', 'Strl'], false], [['', ''], false],
   [['pa_farge', 'Størrelse'], true], [['pa_storrelse', 'Farge'], true],
 ];
-const svar = await get('/amendo-test/v1/v1458-monster', { tekster: saker.map(s => s[0]) });
+const m = await get('/amendo-test/v1/v1458-monster', { tekster: saker.map(([[slug, navn]]) => ({ slug, navn })) });
+sjekk(`mønsterruta svarte for alle ${saker.length}`, m?.antall === saker.length && Array.isArray(m.svar), m);
+const svar = m?.svar || [];
 saker.forEach(([[slug, navn], forventet], i) => sjekk(`${J(slug || navn)}${slug && navn ? ' / ' + J(navn) : ''} → ${forventet ? 'størrelse' : 'ikke størrelse'}`, svar[i] === forventet, svar[i]));
 
 // ── Svaret ──────────────────────────────────────────────────────────────────
@@ -183,7 +185,8 @@ await get('/amendo-test/v1/v1458-flere', { antall: 15 });
 const b2 = await bygg({ kjor: true });
 const etter = Object.keys((await hent()).j.produkter).length;
 sjekk('15 nye produkter med varianter: med i svaret', etter === for_ + 15, [for_, etter]);
-sjekk(`samme antall databasespørringer (${q1} → ${b2.sporringer})`, q1 > 0 && b2.sporringer === q1, [q1, b2.sporringer]);
+// Per produkt eller variant ville gitt minst 15 flere; ±2 er WordPress sine egne oppslag (cache).
+sjekk(`like mange databasespørringer (${q1} → ${b2.sporringer}, ±2)`, q1 > 0 && Math.abs(b2.sporringer - q1) <= 2, [q1, b2.sporringer]);
 
 // ── Admin og Oversikt ───────────────────────────────────────────────────────
 console.log('\nAdmin og Oversikt');

@@ -209,7 +209,9 @@ add_action('rest_api_init', function() {
     /** { tekster: [[slug, navn]] } → amendo_er_storrelse() for hver. */
     $r('/v1458-monster', function($req) {
         $p = $req->get_json_params() ?: [];
-        return array_map(function($x) { return amendo_er_storrelse($x[0] ?? '', $x[1] ?? ''); }, (array) ($p['tekster'] ?? []));
+        $ut = [];
+        foreach ((array) ($p['tekster'] ?? []) as $x) $ut[] = amendo_er_storrelse((string) ($x['slug'] ?? ''), (string) ($x['navn'] ?? ''));
+        return ['antall' => count($ut), 'svar' => $ut];
     });
 
     /** Oversikt-sjekken direkte (modulen hovedside trengs ikke). */

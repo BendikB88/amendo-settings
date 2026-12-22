@@ -38,7 +38,7 @@
  *
  * 1.4.58 (Bendik, 22.12.2026 — fra retail-butikkenes konfig i koden):
  *   design.utseende          '' | 'moderne' | 'klassisk'. '' = malen bruker
- *                            konfigen (`utseende`, der «emmk» = moderne).
+ *                            konfigen (`utseende`; malens standard = moderne).
  *   design.kategorirad_i_meny null | true | false. null = malen bruker
  *                            konfigen (`meny.mega`). Hvilke kategorier og
  *                            rekkefølgen står i meny_kategorier/kategorirad.
