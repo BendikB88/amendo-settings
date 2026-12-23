@@ -27,20 +27,35 @@ const EKSTERNE = join(HER, 'eksterne');
 // Gratis plugins som en suite trenger, lastet ned til eksterne/ første gang
 // (også på GitHub Actions) og sjekket mot SHA-256. Låst til versjonen
 // butikken har: YayMail 4.4.8 (suiten henteblokk-yaymail).
-// ⚠ Hentet fra en FAST KOPI i repoets egen forhåndsutgivelse `testvedlegg`,
-// ikke fra wordpress.org: wordpress.org pakker zipen på nytt når readme endres
-// (to ganger i desember 2026), og da ble suiten rød uten at koden var endret.
-// Ny versjon: sammenlign fil for fil med den forrige, få den godkjent, last
-// den opp som vedlegg på `testvedlegg` (`gh release upload testvedlegg …`) og
-// bytt url og sum her.
+// ⚠ Hentet fra en FAST KOPI i det PRIVATE repoet BendikB88/amendo-testvedlegg
+// (utgivelsen `testvedlegg`), ikke fra wordpress.org: wordpress.org pakker zipen
+// på nytt når readme endres (to ganger i desember 2026), og da ble suiten rød
+// uten at koden var endret. amendo-settings er offentlig, og da er vedleggene
+// til utgivelsene det også (Bendik 23.12.2026) — derfor et eget privat repo,
+// lest med lesetokenet AMENDO_TESTVEDLEGG_TOKEN (hemmelighet i Actions; lokalt:
+// `gh auth token`). Uten token eller vedlegg blir bare suiten som trenger det, rød.
+// Ny versjon: sammenlign fil for fil med den forrige, få den godkjent, last den
+// opp (`gh release upload testvedlegg <zip> -R BendikB88/amendo-testvedlegg`) og
+// bytt navn og sum her.
+const VEDLEGG_REPO = 'BendikB88/amendo-testvedlegg';
 const GRATIS = {
-  yaymail: { url: 'https://github.com/BendikB88/amendo-settings/releases/download/testvedlegg/yaymail.4.4.8.zip', sha256: 'a3709dc1011a4644948558d04966e35d7f176e1a5a0bf0cccbfa4bd5f6dd51e7', fil: 'yaymail/yaymail.php' },
+  yaymail: { vedlegg: 'yaymail.4.4.8.zip', sha256: 'a3709dc1011a4644948558d04966e35d7f176e1a5a0bf0cccbfa4bd5f6dd51e7', fil: 'yaymail/yaymail.php' },
 };
+async function hentVedlegg(navn) {
+  const token = process.env.AMENDO_TESTVEDLEGG_TOKEN || '';
+  if (!token) return { ok: false, status: 'uten AMENDO_TESTVEDLEGG_TOKEN' };
+  const h = { Authorization: `Bearer ${token}`, 'User-Agent': 'amendo-settings-tester', 'X-GitHub-Api-Version': '2022-11-28' };
+  const rel = await fetch(`https://api.github.com/repos/${VEDLEGG_REPO}/releases/tags/testvedlegg`, { headers: { ...h, Accept: 'application/vnd.github+json' } });
+  if (!rel.ok) return { ok: false, status: rel.status };
+  const a = ((await rel.json()).assets || []).find(x => x.name === navn);
+  if (!a) return { ok: false, status: 'vedlegget finnes ikke' };
+  return fetch(a.url, { headers: { ...h, Accept: 'application/octet-stream' } });
+}
 if (process.argv[2] !== '--liste') {
   for (const [navn, g] of Object.entries(GRATIS)) {
     if (existsSync(join(EKSTERNE, g.fil))) continue;
     mkdirSync(EKSTERNE, { recursive: true });
-    const r = await fetch(g.url);
+    const r = await hentVedlegg(g.vedlegg);
     if (!r.ok) { console.error(`Kunne ikke laste ned ${navn} (${r.status}) — suiten som trenger den, blir rød.`); continue; }
     const data = Buffer.from(await r.arrayBuffer());
     const sum = createHash('sha256').update(data).digest('hex');

@@ -88,6 +88,9 @@ jobs:
         env:
           # Som de lokale kjøringene som er grønne (CLAUDE.md: skriving kan forsvinne med seks arbeidere).
           PG_WORKERS: '1'
+          # Lesetoken for det private repoet med testvedlegg (YayMail). Fine-grained,
+          # bare Contents: read på BendikB88/amendo-testvedlegg. Tomt = suiten som trenger vedlegget, blir rød.
+          AMENDO_TESTVEDLEGG_TOKEN: ${{ secrets.AMENDO_TESTVEDLEGG_TOKEN }}
         run: |
           set -o pipefail
           mkdir -p logg
