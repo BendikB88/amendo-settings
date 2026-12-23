@@ -501,6 +501,20 @@ sjekk('… /frakt avviser varen', r.json?.avviste_varer?.some(a => a.product_id 
 await status(IK.id, 'cancelled');
 await opt({ amendo_test_ikke_kjopbar: null });
 
+// ── Feil i butikkens filter gir aldri 0 ─────────────────────────────────────
+console.log('\nEt filter som feiler: standardtallet står, aldri 0');
+await opt({ amendo_test_lager_felt: '4' });
+for (const feil of ['kast', 'false', 'tom']) {
+  const fid = (await produkt({ navn: 'Filterfeil ' + feil + ' 1459', lager: 4, sellable: feil })).id;
+  t = await tall(fid);
+  sjekk(`filteret ${feil === 'kast' ? 'kaster' : 'gir ' + feil}: tilgjengelig 4 (WooCommerce sitt), også for mange varer`, t.tilgjengelig === 4 && t.mange?.[fid] === 4, t);
+  const FO = await ordre([{ id: fid }]);
+  r = await reserver(FO);
+  sjekk(`… /reserver 200`, r.status === 200, [r.status, r.json]);
+  await status(FO.id, 'cancelled');
+}
+await opt({ amendo_test_lager_felt: null });
+
 // ── Revalidering når lageret endres ─────────────────────────────────────────
 console.log('\nRevalidering når lageret trekkes eller legges tilbake');
 const revLes = async () => (await get('/amendo-test/v1/v1459-opt-les', { navn: 'amendo_test_reval' })).verdi || [];

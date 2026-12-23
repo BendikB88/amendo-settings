@@ -143,7 +143,14 @@ function amendo_lager_tilgjengelig(WC_Product $produkt) {
     if (!$produkt->is_purchasable() || !$produkt->is_in_stock()) $antall = 0;
     elseif ($styrt->managing_stock() && !$styrt->backorders_allowed()) $antall = max(0, (int) $styrt->get_stock_quantity());
     else $antall = null;
-    $antall = apply_filters('amendo_lager_tilgjengelig', $antall, $id, $produkt);
+    // ⚠ En feil i butikkens filter skal aldri bli 0 (= utsolgt, kjøpet stoppes): kaster
+    // filteret, eller gir det noe som ikke er null eller et tall, gjelder standardtallet.
+    try {
+        $fra_filter = apply_filters('amendo_lager_tilgjengelig', $antall, $id, $produkt);
+        if ($fra_filter === null || is_int($fra_filter) || (is_numeric($fra_filter) && !is_bool($fra_filter))) $antall = $fra_filter;
+    } catch (\Throwable $e) {
+        // standardtallet står
+    }
     return $antall === null ? null : max(0, (int) $antall);
 }
 
@@ -175,7 +182,19 @@ function amendo_lager_tilgjengelig_mange(array $ider) {
             $kart[$id] = $p ? amendo_lager_tilgjengelig($p) : null;
         }
     }
-    $kart = (array) apply_filters('amendo_lager_tilgjengelig_mange', $kart, $ider);
+    // Som enkeltfilteret: kast eller verdier som ikke er null/tall = tallet over står.
+    try {
+        $fra_filter = apply_filters('amendo_lager_tilgjengelig_mange', $kart, $ider);
+        if (is_array($fra_filter)) {
+            foreach ($ider as $id) {
+                if (!array_key_exists($id, $fra_filter)) continue;
+                $v = $fra_filter[$id];
+                if ($v === null || is_int($v) || (is_numeric($v) && !is_bool($v))) $kart[$id] = $v;
+            }
+        }
+    } catch (\Throwable $e) {
+        // tallene over står
+    }
     foreach ($kart as $id => $v) $kart[$id] = $v === null ? null : max(0, (int) $v);
     return $kart;
 }

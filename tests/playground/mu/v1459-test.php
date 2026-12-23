@@ -35,6 +35,24 @@ if (get_option('amendo_test_ikke_kjopbar') === '1' || $amendo_test_felt === '3')
         }, 10, 2);
     }
 }
+// '4': et filter med feil — kaster for _test_sellable 'kast', gir false for 'false', '' for 'tom'.
+if ($amendo_test_felt === '4') {
+    $amendo_test_feil = function($v) {
+        if ($v === 'kast') throw new RuntimeException('feil i snippeten');
+        if ($v === 'false') return false;
+        if ($v === 'tom') return '';
+        return null;
+    };
+    add_filter('amendo_lager_tilgjengelig', function($antall, $id) use ($amendo_test_feil) {
+        $v = get_post_meta($id, '_test_sellable', true);
+        return $v === '' ? $antall : $amendo_test_feil($v);
+    }, 10, 2);
+    add_filter('amendo_lager_tilgjengelig_mange', function($kart, $ider) use ($amendo_test_feil) {
+        foreach ($ider as $id) { $v = get_post_meta($id, '_test_sellable', true); if ($v !== '' && $v !== 'kast') $kart[$id] = $amendo_test_feil($v); }
+        foreach ($ider as $id) if (get_post_meta($id, '_test_sellable', true) === 'kast') throw new RuntimeException('feil i snippeten');
+        return $kart;
+    }, 10, 2);
+}
 if ($amendo_test_felt === '2') {
     add_filter('amendo_lager_tilgjengelig_mange', function($kart, $ider) {
         update_option('amendo_test_mange_kalt', (int) get_option('amendo_test_mange_kalt', 0) + 1, false);
