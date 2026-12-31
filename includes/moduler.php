@@ -125,6 +125,13 @@ function amendo_moduler_alle() {
             'beskrivelse' => 'Sidemeny med grupper og søk i stedet for fanene på rad, butikkbrukerne til Amendo etter innlogging, og (valgfritt, under) en enkel WordPress-meny og toppfelt for butikkrollene: Amendo, Produkter, Ordre og Kunder. Administratorer ser alt som før. Ingen innstillinger flyttes eller endres.',
             'fil'         => 'includes/moduler/hovedside.php',
         ],
+        'hodelos' => [
+            'navn'        => 'Hodeløs modus',
+            'ikon'        => '🔀',
+            'beskrivelse' => 'Besøk på WordPress-adressen sendes til Frontend-URL (301) med samme sti, utenom admin, REST, wc-api, innlogging, betaling og nytt passord. Innloggede redaktører ser WordPress som før. Resten merkes noindex, og lenkene i WooCommerce-e-post og produktstrømmene får Frontend-URL som vert («betal ordre» og «nytt passord» beholder WordPress-adressen). Gjør ingenting uten en Frontend-URL med https.',
+            'advarsel'    => 'Alle besøkende på denne adressen sendes til Frontend-URL. Slå bare på etter at domenet peker til nettsiden.',
+            'fil'         => 'includes/moduler/hodelos.php',
+        ],
     ];
 }
 
@@ -293,10 +300,16 @@ function amendo_moduler_fane() {
             <div class="amendo-field amendo-modul">
                 <label for="<?php echo esc_attr($id); ?>"><?php echo esc_html($modul['ikon'] . ' ' . $modul['navn']); ?></label>
                 <label class="toggle">
-                    <input type="checkbox" id="<?php echo esc_attr($id); ?>" name="moduler[paa][<?php echo esc_attr($nokkel); ?>]" value="1" <?php checked(in_array($nokkel, $aktive, true)); ?>>
+                    <input type="checkbox" id="<?php echo esc_attr($id); ?>" name="moduler[paa][<?php echo esc_attr($nokkel); ?>]" value="1" <?php checked(in_array($nokkel, $aktive, true)); ?><?php if (!empty($modul['advarsel'])) echo ' data-advarsel="' . esc_attr($modul['advarsel']) . '"'; ?>>
                     <span class="toggle-slider"></span>
                 </label>
                 <p class="field-help"><?php echo esc_html($modul['beskrivelse']); ?></p>
+                <?php if (!empty($modul['advarsel'])): /* 1.4.61: modulen endrer hva besøkende ser */ ?>
+                <p class="amendo-advarsel amendo-modul-advarsel">⚠ <?php echo esc_html($modul['advarsel']); ?></p>
+                <?php endif; ?>
+                <?php if ($nokkel === 'hodelos' && in_array($nokkel, $aktive, true) && function_exists('amendo_hodelos_mal') && !amendo_hodelos_mal()): ?>
+                <p class="amendo-advarsel" id="hodelos-uten-url">⚠ Gjør ingenting nå: Frontend-URL mangler eller er ikke https.</p>
+                <?php endif; ?>
             </div>
             <?php endforeach; ?>
         </div>

@@ -732,6 +732,11 @@ $(document).on('click', '.slett-antall-regel', function() {
         $rad.find('.sesong-bare-etikett').prop('hidden', kilde !== 'etikett');
         $rad.find('.sesong-bare-produkter').prop('hidden', kilde !== 'produkter');
     });
+    // ── 1.4.61: moduler med advarsel (Hodeløs modus) — spør før den slås på ──
+    $(document).on('change', '#tab-moduler input[type=checkbox][data-advarsel]', function() {
+        if (this.checked && !window.confirm(String($(this).data('advarsel')))) this.checked = false;
+    });
+
     // ── 1.4.60: Egne blokker (includes/egne-blokker.php) ──
     // Som sesongseksjonene: nye rader fra malen med et nytt nummer (PHP leser
     // lista i rekkefølgen i skjemaet). Knappene i kortet merker delen endret
