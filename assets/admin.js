@@ -732,6 +732,30 @@ $(document).on('click', '.slett-antall-regel', function() {
         $rad.find('.sesong-bare-etikett').prop('hidden', kilde !== 'etikett');
         $rad.find('.sesong-bare-produkter').prop('hidden', kilde !== 'produkter');
     });
+    // ── 1.4.60: Egne blokker (includes/egne-blokker.php) ──
+    // Som sesongseksjonene: nye rader fra malen med et nytt nummer (PHP leser
+    // lista i rekkefølgen i skjemaet). Knappene i kortet merker delen endret
+    // (se [data-amendo-del] button over), og ↑/↓ flytter raden.
+    var blokkNr = $('#blokk-liste .blokk-rad').length + 1000;
+    $('#blokk-legg-til').on('click', function() {
+        var mal = $('#blokk-mal').html();
+        if (!mal) return;
+        $('#blokk-liste').append($(mal.split('__i__').join(String(blokkNr++))));
+    });
+    $(document).on('click', '.blokk-slett', function() {
+        if (confirm('Slette blokken? Den forsvinner fra nettsiden når du lagrer.')) $(this).closest('.blokk-rad').remove();
+    });
+    $(document).on('click', '.blokk-opp', function() {
+        var $rad = $(this).closest('.blokk-rad');
+        $rad.prev('.blokk-rad').before($rad);
+    });
+    $(document).on('click', '.blokk-ned', function() {
+        var $rad = $(this).closest('.blokk-rad');
+        $rad.next('.blokk-rad').after($rad);
+    });
+    $(document).on('change', '.blokk-plass', function() {
+        $(this).closest('.blokk-rad').find('.blokk-bare-side').prop('hidden', $(this).val() !== 'side');
+    });
     // ── 1.4.48: «Hent tekst fra WP-siden Om oss» (includes/om-oss.php) ──
     // type="button", ikke submit: da kan Enter i hovedskjemaet aldri treffe
     // den. Klikket sender det egne skjemaet.

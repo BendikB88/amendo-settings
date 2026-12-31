@@ -2,14 +2,14 @@
 /**
  * Plugin Name: Amendo Innstillinger
  * Description: Innstillinger for butikk, design, kontakt, avdelinger og meny
- * Version: 1.4.59.1
+ * Version: 1.4.60
  * Update URI: false
  * Author: Amendo
  */
 
 if (!defined('ABSPATH')) exit;
 
-define('AMENDO_SETTINGS_VERSION', '1.4.59.1');
+define('AMENDO_SETTINGS_VERSION', '1.4.60');
 define('AMENDO_SETTINGS_PATH', plugin_dir_path(__FILE__));
 define('AMENDO_SETTINGS_URL', plugin_dir_url(__FILE__));
 
@@ -47,6 +47,7 @@ require_once AMENDO_SETTINGS_PATH . 'includes/om-oss.php';  // 1.4.48
 require_once AMENDO_SETTINGS_PATH . 'includes/katalog.php'; // 1.4.48: bestselgere og katalog
 require_once AMENDO_SETTINGS_PATH . 'includes/lager-storrelser.php'; // 1.4.58: GET /lager/storrelser
 require_once AMENDO_SETTINGS_PATH . 'includes/lager-reservasjon.php'; // 1.4.59: POST /reserver, lagerreservasjon i kassen
+require_once AMENDO_SETTINGS_PATH . 'includes/egne-blokker.php';      // 1.4.60: egne blokker og GET /egen-side/<slug>
 require_once AMENDO_SETTINGS_PATH . 'includes/kontakt.php';
 require_once AMENDO_SETTINGS_PATH . 'includes/tilvalg.php';
 // Sist: laster modulene som er på, og de kan bruke alt over.
@@ -146,6 +147,16 @@ add_action('admin_post_amendo_save_settings', function() {
     $uten_tid = array_slice(array_merge(amendo_avdelinger_uten_tid($_POST), amendo_leveringstider_uten_tid($_POST)), 0, 10);
     if ($uten_tid) {
         wp_redirect(admin_url('admin.php?page=amendo-settings&uten_tid=' . rawurlencode(implode(',', $uten_tid)) . amendo_admin_fane_param($_POST)));
+        exit;
+    }
+
+    // 1.4.60: egne blokker med for mange, for lang HTML eller en side uten
+    // gyldig adresse/tittel eller med en adresse som er brukt, avviser HELE
+    // lagringen på samme måte — se amendo_egne_blokker_feil().
+    $blokkfeil = amendo_egne_blokker_feil($_POST);
+    if ($blokkfeil) {
+        set_transient('amendo_egne_blokker_feil_' . get_current_user_id(), $blokkfeil, 10 * MINUTE_IN_SECONDS);
+        wp_redirect(admin_url('admin.php?page=amendo-settings&blokker_feil=1' . amendo_admin_fane_param($_POST)));
         exit;
     }
 
@@ -589,6 +600,11 @@ function amendo_settings_page() {
     <div class="<?php echo esc_attr(implode(' ', array_filter((array) apply_filters('amendo_admin_wrap_klasser', ['amendo-wrap']), 'is_string'))); ?>">
         <div class="amendo-header">
             <div class="amendo-logo">⚙️ Amendo Innstillinger</div>
+            <?php if (!empty($_GET['blokker_feil'])): // 1.4.60
+                $bf = get_transient('amendo_egne_blokker_feil_' . get_current_user_id());
+                delete_transient('amendo_egne_blokker_feil_' . get_current_user_id()); ?>
+            <div class="amendo-notice amendo-notice-avvist">⚠ Ikke lagret: Egne blokker (Design) har feil<?php echo is_array($bf) && $bf ? ' – ' . esc_html(implode('; ', $bf)) : ''; ?>. Rett opp og lagre på nytt.</div>
+            <?php endif; ?>
             <?php if (!empty($_GET['uten_tid'])): // 1.4.57 ?>
             <div class="amendo-notice amendo-notice-avvist">⚠ Ikke lagret: en dag er merket åpen uten klokkeslett (<?php echo esc_html(implode(', ', array_map(function($x) { return str_replace(':', ' – ', $x); }, explode(',', sanitize_text_field(wp_unslash((string) $_GET['uten_tid'])))))); ?>). Fyll inn fra og til, eller fjern «Åpen», og lagre på nytt.</div>
             <?php endif; ?>
@@ -691,6 +707,7 @@ function amendo_settings_page() {
                 </div>
                 <?php amendo_mal_tema_felt(); ?>
                 <?php amendo_nettside_design_kort(); ?>
+                <?php amendo_egne_blokker_kort(); // 1.4.60 ?>
             </div>
 
             <!-- KONTAKT -->
