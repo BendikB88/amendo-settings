@@ -224,7 +224,8 @@ const settingsPå = await rest('settings');
 const reglerPå = await rest('leveringsregler');
 const uten = s => { const k = { ...s }; delete k.moduler; return JSON.stringify(k); };
 sjekk('/settings likt med og uten modulen (bortsett fra «moduler»)', uten(settingsFør) === uten(settingsPå), [...new Set([...Object.keys(settingsFør), ...Object.keys(settingsPå)])].filter(k => k !== 'moduler' && JSON.stringify(settingsFør[k]) !== JSON.stringify(settingsPå[k])));
-sjekk('«moduler» har hovedside, og moduler_kjente har nøkkelen sist', settingsPå.moduler.includes('hovedside') && settingsPå.moduler_kjente.at(-1) === 'hovedside', settingsPå.moduler_kjente);
+// 1.4.61: hodelos kom etter hovedside, så nøkkelen står ikke lenger sist.
+sjekk('«moduler» har hovedside, og moduler_kjente har nøkkelen etter henteblokk', settingsPå.moduler.includes('hovedside') && settingsPå.moduler_kjente.indexOf('hovedside') === settingsPå.moduler_kjente.indexOf('henteblokk') + 1, settingsPå.moduler_kjente);
 sjekk('/leveringsregler likt', JSON.stringify(reglerFør) === JSON.stringify(reglerPå), Object.keys(reglerFør).filter(k => JSON.stringify(reglerFør[k]) !== JSON.stringify(reglerPå[k])));
 
 // ── Kildekoden ──────────────────────────────────────────────────────────────
