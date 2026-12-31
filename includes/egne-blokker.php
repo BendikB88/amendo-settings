@@ -130,7 +130,8 @@ function amendo_blokk_rens_html($html, &$fjernet = null) {
     $html = wp_check_invalid_utf8($html, true);
 
     // Elementer som forsvinner helt, med innholdet (kses ville latt teksten i script stå).
-    $html = preg_replace_callback('~<(script|style|noscript|template|textarea|title|xmp|noembed|noframes)\b[^>]*>.*?</\1\s*>~is', function($m) use (&$fjernet) {
+    // svg også (1.4.60, som retail-malen): ellers ble teksten i <text> o.l. stående.
+    $html = preg_replace_callback('~<(script|style|svg|noscript|template|textarea|title|xmp|noembed|noframes)\b[^>]*>.*?</\1\s*>~is', function($m) use (&$fjernet) {
         $fjernet[] = strtolower($m[1]);
         return '';
     }, $html);

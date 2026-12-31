@@ -65,6 +65,10 @@ for (const [navn, h] of [['form og input', '<form action="https://x.test"><input
   r = await rens(h + '<p>igjen</p>');
   sjekk(`${navn}: fjernet`, ingenAv(r.html, ['<form', '<input', '<button', '<object', '<embed', '<svg', 'onload', '<textarea', '<select', '<meta', '<link', '<base']) && r.html.endsWith('<p>igjen</p>'), r.html);
 }
+r = await rens('<p>for</p><svg viewBox="0 0 10 10"><text x="1">hemmelig</text><title>tittel</title><circle r="1"/></svg><p>igjen</p>');
+sjekk('svg fjernes MED innholdet (som malen): ingen tekst fra svg igjen', r.html === '<p>for</p><p>igjen</p>' && (r.fjernet || []).join(' ').includes('svg'), r);
+r = await rens('<SVG><text>hemmelig</text></SVG><p>igjen</p>');
+sjekk('SVG med store bokstaver: også med innholdet', r.html === '<p>igjen</p>', r.html);
 // iframe
 const IFRAME_OK = [
   ['YouTube', 'https://www.youtube.com/embed/abc123'],
