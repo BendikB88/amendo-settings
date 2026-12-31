@@ -55,11 +55,27 @@ function amendo_revalider(array $tags) {
     return true;
 }
 
-/** Oppfølgingen fra WP-Cron: alle taggene som har ventet siden sist. */
+/**
+ * Oppfølgingen fra WP-Cron: alle taggene som har ventet siden sist.
+ *
+ * 1.4.59.1: de faste taggene (innstillinger, forside, side) går i ETT kall for
+ * seg, og alle andre (produkt-/kategori- fra lagerendringene) i kall på høyst
+ * 300. Før gikk alt i ett kall: mange ordrer innen 30 s ga over 300 tagger, og
+ * en nettside som bare godtar de faste taggene (høyst 10), avviste da også
+ * oppfølgingen for innstillingene.
+ */
 function amendo_revalider_oppfolging() {
     $ventende = get_option('amendo_revalider_ventende', []);
     delete_option('amendo_revalider_ventende');
-    amendo_revalider_frontend(is_array($ventende) && $ventende ? $ventende : AMENDO_REVALIDER_ALLE);
+    if (!is_array($ventende) || !$ventende) {
+        amendo_revalider_frontend(AMENDO_REVALIDER_ALLE);
+        return;
+    }
+    $ventende = array_values(array_unique(array_map('strval', $ventende)));
+    $faste = array_values(array_intersect($ventende, AMENDO_REVALIDER_ALLE));
+    $andre = array_values(array_diff($ventende, AMENDO_REVALIDER_ALLE));
+    if ($faste) amendo_revalider_frontend($faste);
+    foreach (array_chunk($andre, 300) as $bit) amendo_revalider_frontend($bit);
 }
 
 /** Sender revalideringen. False når frontend-URL eller secret mangler. */

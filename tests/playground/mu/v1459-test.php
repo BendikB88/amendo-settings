@@ -146,6 +146,15 @@ add_action('rest_api_init', function() {
         return ['ok' => true];
     });
 
+    /** 1.4.59.1: { ventende } i amendo_revalider_ventende, så oppfølgingen fra WP-Cron. */
+    $r('/v1459-reval-oppfolging', function($req) {
+        $v = $req->get_json_params()['ventende'] ?? null;
+        if (is_array($v)) update_option('amendo_revalider_ventende', $v, false);
+        else delete_option('amendo_revalider_ventende');
+        amendo_revalider_oppfolging();
+        return ['ok' => true, 'igjen' => get_option('amendo_revalider_ventende', null)];
+    });
+
     /** Setter én meta på en vare: { id, nokkel (bare _test_*), verdi } */
     $r('/v1459-meta', function($req) {
         $p = $req->get_json_params() ?: [];
