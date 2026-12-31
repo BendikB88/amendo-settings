@@ -286,7 +286,7 @@ function amendo_lager_storrelser_lagret() {
 /**
  * 1.4.60 (Bendik): har siste bygg funnet NULL produkter med et
  * størrelsesattributt, gir lager, pris, lagerstatus, reservasjoner og vanlige
- * produktlagringer ikke noe nytt bygg — en butikk uten størrelser (Playlot
+ * produktlagringer ikke noe nytt bygg — en butikk uten størrelser (en som bare
  * selger kort) fikk ellers et bygg hvert minutt mens Tellix-synken skrev.
  * Bare endringer som kan GI en størrelse bygger da: attributtene
  * (`_product_attributes`, `attribute_*`, globale attributter og pa_-termer),
