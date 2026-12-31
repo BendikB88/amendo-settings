@@ -303,8 +303,8 @@ await blokker([]);
 // ── Malene og kildekoden ────────────────────────────────────────────────────
 console.log('\nMalene og kildekoden');
 const malKilde = readFileSync(resolve(REPO, 'includes/nettside-mal.php'), 'utf8');
-const bakeri = malKilde.slice(malKilde.indexOf("'bakeri' =>"), malKilde.indexOf("'retail' =>"));
-const retail = malKilde.slice(malKilde.indexOf("'retail' =>")).split('\n];')[0];
+const bakeri = malKilde.slice(malKilde.indexOf("'bakeri' => ["), malKilde.indexOf("'retail' => ["));
+const retail = malKilde.slice(malKilde.indexOf("'retail' => [")).split('\n];')[0];
 sjekk('bakeri-malen skjuler kortet (#egne-blokker), retail-malen ikke', bakeri.includes("'#egne-blokker'") && !retail.includes('egne-blokker'));
 const kilde = readFileSync(resolve(REPO, 'includes/egne-blokker.php'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
 sjekk('kildekoden: ingen logging, ingen wp_remote_*, ingen bygg', !/error_log|wc_get_logger|wp_remote_|amendo_bygg_/.test(kilde));

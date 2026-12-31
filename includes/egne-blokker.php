@@ -389,7 +389,8 @@ add_action('amendo_lagre_innstillinger', function(array $post) {
 
 /** Én jobb per framtidig fra/til (sekundet etter), så nettsiden oppdateres når en blokk starter eller slutter. */
 function amendo_egne_blokker_planlegg(array $blokker) {
-    wp_clear_scheduled_hook(AMENDO_BLOKK_JOBB);
+    // Alle, uansett argument (wp_clear_scheduled_hook() tar bare dem uten argumenter).
+    wp_unschedule_hook(AMENDO_BLOKK_JOBB);
     $naa = time();
     $tider = [];
     foreach ($blokker as $b) {
