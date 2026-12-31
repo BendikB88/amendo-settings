@@ -26,7 +26,7 @@ const side = async (ekstra = '') => (await fetch(B + '/amendo-test/v1/v1414-side
 const blokker = (liste, ekstra = {}) => lagre({ egne_blokker: { finnes: '1', blokker: liste }, ...ekstra });
 const lagret = async () => JSON.parse((await les('amendo_egne_blokker')) || '[]');
 
-const PLASSER = ['forside_over_hero', 'forside_under_hero', 'forside_over_footer', 'alle_toppstripe', 'alle_over_footer', 'produkt_under_galleri', 'produkt_over_kjopsknapp', 'produkt_under_beskrivelse', 'kategori_over_liste', 'side'];
+const PLASSER = ['forside_over_hero', 'forside_under_hero', 'forside_under_kategorier', 'forside_over_footer', 'alle_toppstripe', 'alle_over_footer', 'produkt_under_galleri', 'produkt_over_kjopsknapp', 'produkt_under_beskrivelse', 'kategori_over_liste', 'side'];
 const tzFor = await les('timezone_string');
 await raa({ timezone_string: 'Europe/Oslo', amendo_egne_blokker: null, amendo_test_blokk_naa: null });
 
@@ -267,7 +267,7 @@ const d = w.document;
 const kort = d.querySelector('#tab-design #egne-blokker');
 sjekk('kortet «Egne blokker» står i fanen Design, med lagringsdel og markør', !!kort && kort.getAttribute('data-amendo-del') === 'egne_blokker' && !!kort.querySelector(':scope > input.amendo-endret[name="amendo_endret[egne_blokker]"]') && !!kort.querySelector('input[name="egne_blokker[finnes]"][value="1"]'));
 const valg = [...kort.querySelectorAll('.blokk-rad select.blokk-plass')[0].options].map(o => o.value).filter(Boolean);
-sjekk('plassene i nedtrekkslista: nøyaktig de ti avtalte, i rekkefølge', J(valg) === J(PLASSER), valg);
+sjekk('plassene i nedtrekkslista: nøyaktig de elleve avtalte (forside_under_kategorier fra 1.4.61), i rekkefølge', J(valg) === J(PLASSER), valg);
 sjekk('radene: navnet i overskriften, sidefeltene skjult for en vanlig blokk og vist for en side', kort.querySelector('.blokk-tittel').textContent === 'Første' && kort.querySelectorAll('.blokk-rad')[0].querySelector('.blokk-bare-side').hidden && !kort.querySelectorAll('.blokk-rad')[1].querySelector('.blokk-bare-side').hidden);
 sjekk('malen til nye rader ligger i <template> (ikke i skjemaet)', !!kort.querySelector('template#blokk-mal') && d.querySelectorAll('#blokk-liste .blokk-rad').length === 2);
 sjekk('feltene: HTML (maxlength 50000), Vis fra/Vis til som datetime-local', !!kort.querySelector('textarea[name="egne_blokker[blokker][0][html]"][maxlength="50000"]') && kort.querySelectorAll('#blokk-liste input[type="datetime-local"]').length === 4);

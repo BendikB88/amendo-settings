@@ -46,6 +46,7 @@ if (!defined('ABSPATH')) exit;
 const AMENDO_BLOKK_PLASSER = [
     'forside_over_hero'         => 'Forsiden – over toppbildet',
     'forside_under_hero'        => 'Forsiden – under toppbildet',
+    'forside_under_kategorier'  => 'Forsiden – under kategoriflisene', // 1.4.61
     'forside_over_footer'       => 'Forsiden – over bunnen',
     'alle_toppstripe'           => 'Alle sider – stripe øverst',
     'alle_over_footer'          => 'Alle sider – over bunnen',

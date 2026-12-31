@@ -175,11 +175,25 @@ function amendo_forside_seksjoner_er_standard($liste) {
     return $liste === $standard;
 }
 
-/** Maks rader i en liste. Samme tak som ACF-gruppen har (12 og 6), med litt slakk. */
+/**
+ * Maks rader i en liste. Kategoriflisene fra 6 til 8 i 1.4.61 (en butikk med 7
+ * mistet den sjuende ved lagring). Rader over taket lagres ikke, men lagringen
+ * sier fra (amendo_forside_kuttet()).
+ */
 function amendo_forside_maks_rader($felt) {
     if ($felt === 'marquee_elementer') return 12;
-    if ($felt === 'kategorifliser') return 6;
     return 8;
+}
+
+/**
+ * Lister som ble kuttet ved siste saniter-kall med $lagring = true:
+ * [felt => ['lagret' => n, 'sendt' => m]]. $nullstill tømmer.
+ */
+function amendo_forside_kuttet($felt = null, $lagret = 0, $sendt = 0, $nullstill = false) {
+    static $kuttet = [];
+    if ($nullstill) { $ut = $kuttet; $kuttet = []; return $ut; }
+    if ($felt !== null) $kuttet[$felt] = ['lagret' => $lagret, 'sendt' => $sendt];
+    return $kuttet;
 }
 
 /** Underfeltet en rad ikke kan være uten (en flis uten kategori, et galleribilde uten bilde). */
@@ -269,6 +283,7 @@ function amendo_forside_saniter($inn, $lagring = false, $skjema = null) {
     foreach (($skjema ?? amendo_forside_skjema()) as $felt => $type) {
         if (is_array($type)) {
             $rader = [];
+            $gyldige = 0;
             foreach ((is_array($inn[$felt] ?? null) ? $inn[$felt] : []) as $rad) {
                 if (!is_array($rad)) continue;
                 $ren = [];
@@ -278,14 +293,16 @@ function amendo_forside_saniter($inn, $lagring = false, $skjema = null) {
                 if (implode('', $ren) === '') continue;
                 $krav = amendo_forside_rad_paakrevd($felt);
                 if ($krav !== null && ($ren[$krav] ?? '') === '') continue;
+                $gyldige++;
+                if (count($rader) >= amendo_forside_maks_rader($felt)) continue; // over taket: telles, lagres ikke
                 foreach ($type as $under => $undertype) {
                     if ($undertype === 'bilde') {
                         $ren[$under . '_id'] = amendo_forside_bilde_id($ren[$under], $rad[$under] ?? '', $rad[$under . '_id'] ?? null, $lagring);
                     }
                 }
                 $rader[] = $ren;
-                if (count($rader) >= amendo_forside_maks_rader($felt)) break;
             }
+            if ($lagring && $gyldige > count($rader)) amendo_forside_kuttet($felt, count($rader), $gyldige);
             $ut[$felt] = $rader;
         } else {
             $ut[$felt] = amendo_forside_saniter_verdi($inn[$felt] ?? '', $type);
@@ -522,10 +539,20 @@ function amendo_forside_for_skjema() {
 /** Lagrer fra $_POST (allerede wp_unslash-et av kalleren). */
 function amendo_forside_lagre($post) {
     $inn  = $post['forside'] ?? [];
+    amendo_forside_kuttet(null, 0, 0, true);
     $data = amendo_forside_saniter($inn, true)
         + amendo_forside_saniter($inn, true, amendo_forside_skjema_utvidet())
         + ['seksjoner' => amendo_forside_seksjoner_saniter($inn['seksjoner'] ?? [])];
     update_option('amendo_forside', wp_json_encode($data), false);
+    // 1.4.61: si fra når en liste var lengre enn taket (før forsvant radene stille).
+    $kuttet = amendo_forside_kuttet(null, 0, 0, true);
+    if ($kuttet) set_transient('amendo_forside_kuttet_' . get_current_user_id(), $kuttet, 10 * MINUTE_IN_SECONDS);
+}
+
+/** Navnet på en liste i Forside-fanen, til meldingen om kutt. */
+function amendo_forside_liste_navn($felt) {
+    $navn = ['kategorifliser' => 'Kategorifliser', 'marquee_elementer' => 'Tillitsstripen', 'galleri_bilder' => 'Galleriet', 'features_kort' => 'Kortene'];
+    return $navn[$felt] ?? $felt;
 }
 
 // ── Admin-fanen ─────────────────────────────────────────────────────────────
@@ -717,6 +744,19 @@ function amendo_forside_fane() {
     ?>
     <div class="amendo-panel" id="tab-forside" data-amendo-del="forside">
         <?php amendo_lagring_felt('forside'); ?>
+        <?php
+        $kuttet = get_transient('amendo_forside_kuttet_' . get_current_user_id());
+        if (is_array($kuttet) && $kuttet):
+            delete_transient('amendo_forside_kuttet_' . get_current_user_id()); ?>
+            <div class="amendo-card amendo-advarsel" id="forside-kuttet">
+                <strong>⚠ Ikke alt ble lagret:</strong>
+                <ul>
+                <?php foreach ($kuttet as $felt => $k): ?>
+                    <li><?php echo esc_html(sprintf('%s: %d sendt, bare de %d første er lagret (høyst %d).', amendo_forside_liste_navn($felt), (int) $k['sendt'], (int) $k['lagret'], amendo_forside_maks_rader($felt))); ?></li>
+                <?php endforeach; ?>
+                </ul>
+            </div>
+        <?php endif; ?>
         <?php if ($kilde === 'acf'): ?>
             <div class="amendo-card amendo-info">
                 <strong>Innholdet under er hentet fra ACF-feltene på forsiden.</strong>
@@ -771,7 +811,7 @@ function amendo_forside_fane() {
 
         <div class="amendo-card">
             <h2>Kategorifliser</h2>
-            <p class="amendo-desc">Inntil 6 fliser med egen tekst. Med færre enn 2 vises kategoriene som har bilde i WooCommerce, som før.</p>
+            <p class="amendo-desc">Inntil 8 fliser med egen tekst. Med færre enn 2 vises kategoriene som har bilde i WooCommerce, som før.</p>
             <div class="amendo-grid-2">
                 <?php amendo_forside_felt('kategorier_etikett', 'Etikett', $u['kategorier_etikett']); ?>
                 <?php amendo_forside_felt('kategorier_tittel', 'Tittel', $u['kategorier_tittel']); ?>

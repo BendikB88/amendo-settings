@@ -158,6 +158,11 @@ function amendo_test_forside(WP_REST_Request $req) {
             $fliser = [];
             foreach (['kjoler', 'bukser', 'sko', 'salg', 'vesker', 'smykker', 'klaer'] as $s) $fliser[] = ['term_id' => (string) $ider[$s], 'tittel' => 'T ' . $s];
             array_splice($fliser, 1, 0, [['term_id' => '999999', 'tittel' => 'Finnes ikke'], ['term_id' => '', 'tittel' => 'Uten kategori']]);
+            // 1.4.61: taket er 8; to til gir 9 gyldige, så den niende kuttes og lagringen sier fra.
+            $fliser[] = ['term_id' => (string) $ider['kjoler'], 'tittel' => 'T åtte'];
+            $fliser[] = ['term_id' => (string) $ider['bukser'], 'tittel' => 'T ni'];
+            $admin_id = get_user_by('login', 'admin')->ID;
+            delete_transient('amendo_forside_kuttet_' . $admin_id);
             $galleri = [['alt' => 'uten bilde']];
             for ($i = 1; $i <= 10; $i++) $galleri[] = ['bilde' => "https://cdn.example/b$i.jpg", 'alt' => "Bilde $i", 'lenke' => $i === 1 ? 'javascript:alert(1)' : 'produkt/x'];
             $lagret = amendo_test_forside_lagre([
@@ -172,10 +177,17 @@ function amendo_test_forside(WP_REST_Request $req) {
             $ut['javascript_lenke_tom'] = ($lagret['historie_knapp_lenke'] ?? null) === '';
             $ut['bryter_paa'] = ($lagret['lok_vis'] ?? '') === '1';
             $k = $lagret['kategorifliser'] ?? [];
-            $ut['fliser_maks_6'] = count($k) === 6;
+            $ut['fliser_maks_8'] = count($k) === 8;
             $ut['fliser_ugyldig_kategori_fjernet'] = !in_array('Finnes ikke', array_column($k, 'tittel'), true) && !in_array('Uten kategori', array_column($k, 'tittel'), true);
+            $kuttet = get_transient('amendo_forside_kuttet_' . $admin_id);
+            $ut['kuttet_fliser_9_til_8'] = ($kuttet['kategorifliser'] ?? null) === ['lagret' => 8, 'sendt' => 9];
+            $ut['kuttet_galleri_10_til_8'] = ($kuttet['galleri_bilder'] ?? null) === ['lagret' => 8, 'sendt' => 10];
+            $ut['kuttet_bare_de_to'] = is_array($kuttet) && array_keys($kuttet) === ['kategorifliser', 'galleri_bilder'];
+            ob_start(); amendo_forside_fane(); $side = ob_get_clean();
+            $ut['kuttet_vist_i_fanen'] = strpos($side, 'id="forside-kuttet"') !== false && strpos($side, 'Kategorifliser: 9 sendt, bare de 8 første er lagret (høyst 8).') !== false && strpos($side, 'Galleriet: 10 sendt, bare de 8 første er lagret (høyst 8).') !== false;
+            $ut['kuttet_vist_en_gang'] = get_transient('amendo_forside_kuttet_' . $admin_id) === false;
             $ut['fliser_term_id_er_tall'] = ($k[0]['term_id'] ?? null) === $ider['kjoler'];
-            $ut['fliser_rekkefolge'] = array_column($k, 'tittel') === ['T kjoler', 'T bukser', 'T sko', 'T salg', 'T vesker', 'T smykker'];
+            $ut['fliser_rekkefolge'] = array_column($k, 'tittel') === ['T kjoler', 'T bukser', 'T sko', 'T salg', 'T vesker', 'T smykker', 'T klaer', 'T åtte'];
             $g = $lagret['galleri_bilder'] ?? [];
             $ut['galleri_maks_8'] = count($g) === 8;
             $ut['galleri_uten_bilde_fjernet'] = ($g[0]['alt'] ?? '') === 'Bilde 1';
@@ -184,9 +196,15 @@ function amendo_test_forside(WP_REST_Request $req) {
             $ut['galleri_bilde_id_0'] = ($g[0]['bilde_id'] ?? null) === 0;
             $f = amendo_test_forside_svar()['fields'];
             $ut['rest_lok_vis'] = ($f['lok_vis'] ?? '') === '1';
-            $ut['rest_fliser'] = count($f['kategorifliser'] ?? []) === 6 && ($f['kategorifliser'][2]['term_id'] ?? null) === $ider['sko'];
+            $ut['rest_fliser'] = count($f['kategorifliser'] ?? []) === 8 && ($f['kategorifliser'][2]['term_id'] ?? null) === $ider['sko'];
 
             // Bryteren av: '' i lagringen, ikke med i svaret (ACF har den ikke).
+            $lagret = amendo_test_forside_lagre(['hero_tittel' => 'Hei']);
+            $ut['ingen_kutt_ingen_melding'] = get_transient('amendo_forside_kuttet_' . $admin_id) === false;
+            $sju = [];
+            foreach (['kjoler', 'bukser', 'sko', 'salg', 'vesker', 'smykker', 'klaer'] as $sl) $sju[] = ['term_id' => (string) $ider[$sl], 'tittel' => 'S ' . $sl];
+            $l7 = amendo_test_forside_lagre(['hero_tittel' => 'Hei', 'kategorifliser' => $sju]);
+            $ut['sju_fliser_lagres_alle'] = count($l7['kategorifliser'] ?? []) === 7 && get_transient('amendo_forside_kuttet_' . $admin_id) === false;
             $lagret = amendo_test_forside_lagre(['hero_tittel' => 'Hei']);
             $ut['bryter_av'] = ($lagret['lok_vis'] ?? null) === '';
             $ut['rest_bryter_av_utelatt'] = !array_key_exists('lok_vis', amendo_test_forside_svar()['fields']);
