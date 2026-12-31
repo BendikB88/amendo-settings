@@ -162,6 +162,46 @@ e = await endre({ type: 'gjenopprett', id: d.studio.id });
 e = await endre({ type: 'term', tax: 'pa_storrelse', fra: 'Medium', verdi: 'M' });
 await bygg({ kjor: true });
 
+// ── 1.4.60: butikk uten størrelser (Playlot selger kort) ────────────────────
+console.log('\nButikk uten størrelser: lagerendringer bygger ikke');
+let u = await get('/amendo-test/v1/v1460-uten-storrelser');
+sjekk('lagret svar med 0 produkter = «uten størrelser»', u.uten === true, u);
+for (const [navn, body] of [
+  ['lagerstatus (WooCommerce, som Tellix-synken)', { type: 'lager', id: xs, verdi: 'outofstock' }],
+  ['lagerstatus tilbake', { type: 'lager', id: xs, verdi: 'instock' }],
+  ['_stock_status med update_post_meta', { type: 'meta', id: xs, nokkel: '_stock_status', verdi: 'outofstock' }],
+  ['_stock med update_post_meta', { type: 'meta', id: xs, nokkel: '_stock', verdi: '7' }],
+  ['_price med update_post_meta', { type: 'meta', id: xs, nokkel: '_price', verdi: '123' }],
+  ['pris (WooCommerce)', { type: 'pris', id: xs, verdi: '199' }],
+  ['produkt i papirkurven', { type: 'papirkurv', id: d.studio.id }],
+]) {
+  e = await endre(body);
+  sjekk(`uten størrelser, ${navn}: ingen jobb`, e.om === null && e.hendelser === 0, e);
+}
+for (const [navn, body] of [
+  ['produkt publisert igjen (fra papirkurven)', { type: 'gjenopprett', id: d.studio.id }],
+  ['_product_attributes endret', { type: 'meta', id: xs, nokkel: '_product_attributes', verdi: 'x1460' }],
+  ['attribute_* på en variant', { type: 'meta', id: xs, nokkel: 'attribute_test1460', verdi: 'y' }],
+  ['størrelse omdøpt (pa_-term)', { type: 'term', tax: 'pa_storrelse', fra: 'M', verdi: 'Medium' }],
+]) {
+  await get('/amendo-test/v1/v1460-uten-storrelser');
+  e = await endre(body);
+  sjekk(`uten størrelser, ${navn}: kan gi en størrelse → jobb`, e.om !== null && e.hendelser === 1, e);
+}
+await get('/amendo-test/v1/v1460-uten-storrelser');
+e = await endre({ type: 'term', tax: 'pa_storrelse', fra: 'Medium', verdi: 'M' });
+await endre({ type: 'meta', id: xs, nokkel: '_stock_status', verdi: 'instock' });
+await endre({ type: 'pris', id: xs, verdi: '' });
+await bygg({ nullstill: true });
+e = await endre({ type: 'lager', id: xs, verdi: 'instock' });
+sjekk('aldri bygget: en lagerendring gir jobb som før (første bygg avgjør)', e.om !== null && e.hendelser === 1, e);
+b = await bygg({ kjor: true });
+sjekk('bygget med størrelsene igjen: ikke «uten»', b.lagret?.antall > 0, b.lagret?.antall);
+e = await endre({ type: 'meta', id: xs, nokkel: '_stock_status', verdi: 'outofstock' });
+sjekk('med størrelser: lagerendring gir jobb som før', e.om !== null && e.hendelser === 1, e);
+await endre({ type: 'meta', id: xs, nokkel: '_stock_status', verdi: 'instock' });
+await bygg({ kjor: true });
+
 // ── Gammelt svar, lås ───────────────────────────────────────────────────────
 console.log('\nGammelt svar og lås');
 b = await bygg({ alder: 30 * 60 });

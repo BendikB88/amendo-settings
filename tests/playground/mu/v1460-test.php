@@ -26,6 +26,14 @@ add_action('rest_api_init', function() {
         return ['verdi' => get_option($navn, null)];
     });
 
+    /** Størrelseslista som i en butikk uten størrelser: et lagret svar med 0 produkter. */
+    $r('/v1460-uten-storrelser', function() {
+        $svar = ['versjon' => 'uten1460', 'generert' => wp_date('c'), 'attributter' => [], 'produkter' => (object) [], 'flere_storrelser' => (object) []];
+        update_option('amendo_lager_storrelser', ['versjon' => 'uten1460', 'tid' => time(), 'antall' => 0, 'json' => wp_json_encode($svar)], false);
+        wp_clear_scheduled_hook('amendo_lager_storrelser_bygg');
+        return ['ok' => true, 'uten' => amendo_lager_storrelser_uten()];
+    });
+
     /** { html } → { html, fjernet } rett fra amendo_blokk_rens_html(). */
     $r('/v1460-rens', function($req) {
         $p = $req->get_json_params() ?: [];

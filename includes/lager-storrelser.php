@@ -283,7 +283,33 @@ function amendo_lager_storrelser_lagret() {
 
 // ── Utdatert: én jobb om 1 minutt ───────────────────────────────────────────
 
+/**
+ * 1.4.60 (Bendik): har siste bygg funnet NULL produkter med et
+ * størrelsesattributt, gir lager, pris, lagerstatus, reservasjoner og vanlige
+ * produktlagringer ikke noe nytt bygg — en butikk uten størrelser (Playlot
+ * selger kort) fikk ellers et bygg hvert minutt mens Tellix-synken skrev.
+ * Bare endringer som kan GI en størrelse bygger da: attributtene
+ * (`_product_attributes`, `attribute_*`, globale attributter og pa_-termer),
+ * produkttypen og publisering (amendo_lager_storrelser_struktur()).
+ * Uten lagret svar (aldri bygget) bygges det som før, og første bygg avgjør.
+ */
+function amendo_lager_storrelser_uten() {
+    $c = amendo_lager_storrelser_lagret();
+    return $c !== null && (int) ($c['antall'] ?? -1) === 0;
+}
+
+/** Noe som kan endre lista: én jobb om 1 minutt (ikke når butikken ikke har størrelser). */
 function amendo_lager_storrelser_utdatert() {
+    if (amendo_lager_storrelser_uten()) return;
+    amendo_lager_storrelser_planlegg();
+}
+
+/** Noe som kan gi en størrelse: alltid en jobb. */
+function amendo_lager_storrelser_struktur() {
+    amendo_lager_storrelser_planlegg();
+}
+
+function amendo_lager_storrelser_planlegg() {
     static $gjort = false;
     if ($gjort) return;
     $gjort = true;
@@ -296,14 +322,19 @@ foreach ([
     'woocommerce_product_set_stock_status', 'woocommerce_variation_set_stock_status',
     'woocommerce_new_product', 'woocommerce_update_product', 'woocommerce_delete_product', 'woocommerce_trash_product',
     'woocommerce_new_product_variation', 'woocommerce_update_product_variation', 'woocommerce_delete_product_variation', 'woocommerce_trash_product_variation',
-    'woocommerce_attribute_added', 'woocommerce_attribute_updated', 'woocommerce_attribute_deleted',
 ] as $amendo_lager_krok) {
     add_action($amendo_lager_krok, 'amendo_lager_storrelser_utdatert');
+}
+foreach (['woocommerce_attribute_added', 'woocommerce_attribute_updated', 'woocommerce_attribute_deleted'] as $amendo_lager_krok) {
+    add_action($amendo_lager_krok, 'amendo_lager_storrelser_struktur');
 }
 unset($amendo_lager_krok);
 
 add_action('transition_post_status', function($ny, $gammel, $post) {
-    if ($ny !== $gammel && in_array($post->post_type ?? '', ['product', 'product_variation'], true)) amendo_lager_storrelser_utdatert();
+    if ($ny === $gammel || !in_array($post->post_type ?? '', ['product', 'product_variation'], true)) return;
+    // Publisert (også fra papirkurven): kan gi en størrelse. Ellers som før.
+    if ($ny === 'publish') amendo_lager_storrelser_struktur();
+    else amendo_lager_storrelser_utdatert();
 }, 10, 3);
 add_action('deleted_post', function($id, $post = null) {
     if ($post && in_array($post->post_type ?? '', ['product', 'product_variation'], true)) amendo_lager_storrelser_utdatert();
@@ -316,19 +347,26 @@ function amendo_lager_storrelser_meta($meta_id, $post_id, $meta_key) {
     // lagerfelt i en butikk legges til med filteret amendo_lager_storrelser_meta_nokler.
     static $nokler = null;
     if ($nokler === null) $nokler = (array) apply_filters('amendo_lager_storrelser_meta_nokler', ['_stock_status', '_price', '_product_attributes', '_stock', '_manage_stock', '_backorders']);
-    if (in_array($k, $nokler, true) || strpos($k, 'attribute_') === 0) amendo_lager_storrelser_utdatert();
+    if ($k === '_product_attributes' || strpos($k, 'attribute_') === 0) amendo_lager_storrelser_struktur();
+    elseif (in_array($k, $nokler, true)) amendo_lager_storrelser_utdatert();
 }
 foreach (['added_post_meta', 'updated_post_meta', 'deleted_post_meta'] as $amendo_lager_krok) {
     add_action($amendo_lager_krok, 'amendo_lager_storrelser_meta', 10, 3);
 }
 unset($amendo_lager_krok);
 
-add_action('set_object_terms', function($id, $terms, $tt_ids, $taxonomy) {
-    if ($taxonomy === 'product_type' || strpos((string) $taxonomy, 'pa_') === 0) amendo_lager_storrelser_utdatert();
-}, 10, 4);
+add_action('set_object_terms', function($id, $terms, $tt_ids, $taxonomy, $append = false, $gamle = []) {
+    if ($taxonomy !== 'product_type' && strpos((string) $taxonomy, 'pa_') !== 0) return;
+    // WooCommerce kan sette de samme termene på nytt ved hver lagring: bare en
+    // faktisk endring kan gi en størrelse (1.4.60).
+    $ny = array_map('intval', (array) $tt_ids); sort($ny);
+    $for = array_map('intval', (array) $gamle); sort($for);
+    if ($ny !== $for) amendo_lager_storrelser_struktur();
+    else amendo_lager_storrelser_utdatert();
+}, 10, 6);
 foreach (['created_term', 'edited_term', 'delete_term'] as $amendo_lager_krok) {
     add_action($amendo_lager_krok, function($term_id, $tt_id = 0, $taxonomy = '') {
-        if (strpos((string) $taxonomy, 'pa_') === 0) amendo_lager_storrelser_utdatert();
+        if (strpos((string) $taxonomy, 'pa_') === 0) amendo_lager_storrelser_struktur();
     }, 10, 3);
 }
 unset($amendo_lager_krok);
