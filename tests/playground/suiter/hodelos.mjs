@@ -52,7 +52,10 @@ let e = await get('/amendo-test/v1/v1461-epost', { type: 'customer_invoice', ord
 sjekk('av: e-posten urørt (ingen lenke til nettsiden)', e.antall === 1 && !e.epost.includes(FRONT), e.antall);
 
 // ── På ──────────────────────────────────────────────────────────────────────
-await sett({ moduler: ['hodelos'] });
+const satt = await sett({ moduler: ['hodelos'], frontend: FRONT });
+sjekk('modulen og Frontend-URL lagret', satt.moduler === '["hodelos"]' && satt.frontend === FRONT, satt);
+const st = await get('/amendo-test/v1/v1461-status');
+sjekk('modulen lastet og ser Frontend-URL', st.lastet === true && st.mal?.opphav === FRONT, st);
 console.log('\nOmdirigering');
 for (const [navn, s] of [['forsiden', '/'], ['produktsiden', '/produkt/test-1461/'], ['kategorien', '/produktkategori/kat-1461/'], ['en side med spørrestreng', '/om-oss-1461/?a=1&b=%C3%A6'], ['en sti som ikke finnes', '/finnes-ikke-1461/']]) {
   r = await be(s);
@@ -104,9 +107,10 @@ sjekk('innlogget kunde: omdirigert som alle andre', r.status === 301 && r.locati
 
 console.log('\nIngen løkke');
 r = await be('/produkt/test-1461/', { vert: 'nettside1461.test' });
-sjekk('verten er Frontend-URL sin: ikke omdirigert', r.status !== 301, [r.status, r.location]);
+// (WordPress sin egen kanoniske omdirigering til home_url kan komme — den er ikke vår.)
+sjekk('verten er Frontend-URL sin: ikke omdirigert til nettsiden', !(r.location || '').startsWith(FRONT) && r.av !== 'amendo-settings', [r.status, r.location, r.av]);
 r = await be('/', { vert: 'NETTSIDE1461.TEST' });
-sjekk('også med store bokstaver', r.status !== 301, [r.status, r.location]);
+sjekk('også med store bokstaver', !(r.location || '').toLowerCase().startsWith(FRONT) && r.av !== 'amendo-settings', [r.status, r.location, r.av]);
 
 console.log('\nnoindex');
 r = await be('/?rest_route=/amendo-settings/v1/settings');

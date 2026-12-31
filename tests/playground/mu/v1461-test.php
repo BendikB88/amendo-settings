@@ -16,16 +16,33 @@ add_action('rest_api_init', function() {
     /** { moduler?, frontend? } → options satt (gjelder fra neste forespørsel). */
     $r('/v1461-sett', function($req) {
         $p = $req->get_json_params() ?: [];
-        if (array_key_exists('moduler', $p)) update_option('amendo_moduler', wp_json_encode(array_values((array) $p['moduler'])));
-        if (array_key_exists('frontend', $p)) {
-            if ($p['frontend'] === null) delete_option('amendo_frontend_url'); else update_option('amendo_frontend_url', (string) $p['frontend']);
-        }
+        // Skriving kan forsvinne i Playground (CLAUDE.md): skriv og les tilbake fra databasen.
+        $skriv = function($opt, $verdi) {
+            global $wpdb;
+            for ($i = 0; $i < 5; $i++) {
+                if ($verdi === null) delete_option($opt); else update_option($opt, $verdi);
+                $i_db = $wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $opt));
+                if ($verdi === null ? $i_db === null : $i_db === (string) $verdi) return true;
+                wp_cache_delete($opt, 'options'); wp_cache_delete('alloptions', 'options'); wp_cache_delete('notoptions', 'options');
+                usleep(300000);
+            }
+            return false;
+        };
+        if (array_key_exists('moduler', $p)) $skriv('amendo_moduler', wp_json_encode(array_values((array) $p['moduler'])));
+        if (array_key_exists('frontend', $p)) $skriv('amendo_frontend_url', $p['frontend'] === null ? null : (string) $p['frontend']);
         foreach ((array) ($p['options'] ?? []) as $k => $v) {
             if (strpos($k, 'amendo_') !== 0 && strpos($k, 'woocommerce_') !== 0) continue;
             if ($v === null) delete_option($k); else update_option($k, $v);
         }
         if (!empty($p['flush'])) flush_rewrite_rules(false); // med basene WooCommerce registrerte i DENNE forespørselen
-        return ['ok' => true];
+        global $wpdb;
+        $les = function($o) use ($wpdb) { return $wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", $o)); };
+        return ['ok' => true, 'moduler' => $les('amendo_moduler'), 'frontend' => $les('amendo_frontend_url')];
+    });
+
+    /** Det modulen ser i DENNE forespørselen. */
+    $r('/v1461-status', function() {
+        return ['lastet' => function_exists('amendo_hodelos_mal'), 'mal' => function_exists('amendo_hodelos_mal') ? amendo_hodelos_mal() : null, 'wp' => function_exists('amendo_hodelos_wp_verter') ? amendo_hodelos_wp_verter() : null, 'frontend' => get_option('amendo_frontend_url', null), 'moduler' => get_option('amendo_moduler', null)];
     });
 
     /** Butikken som hos Playlot: /produkt/, /produktkategori/, /kassen/, et produkt, en kategori, en side og en ordre. */
